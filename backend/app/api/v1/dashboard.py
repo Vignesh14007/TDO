@@ -1,5 +1,6 @@
 from datetime import date
 from fastapi import APIRouter, Depends
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
@@ -23,10 +24,11 @@ def get_dashboard(
     today = date.today()
 
     # 1. Fetch Today's Tasks
+    priority_rank = case({"high": 3, "medium": 2, "low": 1}, value=Task.priority, else_=0)
     today_tasks_db = (
         db.query(Task)
         .filter(Task.user_id == current_user.id, Task.task_date == today)
-        .order_by(Task.priority.desc(), Task.created_at.asc())
+        .order_by(priority_rank.desc(), Task.created_at.asc())
         .all()
     )
     total_today = len(today_tasks_db)

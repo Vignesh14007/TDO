@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, desc, asc
+from sqlalchemy import or_, desc, asc, case
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
@@ -57,7 +57,8 @@ def list_tasks(
     # Sorting
     order_func = desc if sort_order == "desc" else asc
     if sort_by == "priority":
-        query = query.order_by(order_func(Task.priority), Task.task_date.asc())
+        priority_rank = case({"high": 3, "medium": 2, "low": 1}, value=Task.priority, else_=0)
+        query = query.order_by(order_func(priority_rank), Task.task_date.asc())
     elif sort_by == "created_at":
         query = query.order_by(order_func(Task.created_at))
     else:

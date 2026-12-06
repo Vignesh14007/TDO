@@ -19,4 +19,4 @@ class Goal(Base):
 
     # Relationships
     user = relationship("User", back_populates="goals")
-    tasks = relationship("Task", back_populates="goal", cascade="all, delete-orphan")
+    tasks = relationship("Task", back_populates="goal", passive_deletes=True)

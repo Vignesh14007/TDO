@@ -7,6 +7,8 @@ from app.core.config import settings
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plain password against a bcrypt hashed password."""
+    if len(plain_password.encode("utf-8")) > 72:
+        return False
     try:
         return bcrypt.checkpw(
             plain_password.encode("utf-8"),
