@@ -8,9 +8,8 @@ from app.schemas.analytics import AnalyticsData, DailyMetric, CategoryMetric, Pr
 from app.services.streak_service import calculate_user_streaks
 
 
-def get_analytics_data(db: Session, user_id: int, days: int = 30) -> AnalyticsData:
+def get_analytics_data(db: Session, user_id: int, today: date, days: int = 30) -> AnalyticsData:
     """Compute performance metrics, daily activity, category and priority distribution."""
-    today = date.today()
     start_date = today - timedelta(days=days - 1)
 
     # Fetch tasks within the window
@@ -99,7 +98,7 @@ def get_analytics_data(db: Session, user_id: int, days: int = 30) -> AnalyticsDa
         for prio, stats in prio_map.items()
     ]
 
-    streak_summary = calculate_user_streaks(db, user_id)
+    streak_summary = calculate_user_streaks(db, user_id, today)
 
     return AnalyticsData(
         days_analyzed=days,

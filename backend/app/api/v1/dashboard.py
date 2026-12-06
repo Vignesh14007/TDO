@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, get_user_today
 from app.models.user import User
 from app.models.task import Task
 from app.models.goal import Goal
@@ -19,9 +19,9 @@ router = APIRouter()
 def get_dashboard(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date = Depends(get_user_today),
 ):
     """Retrieve all aggregated information for the user's primary dashboard."""
-    today = date.today()
 
     # 1. Fetch Today's Tasks
     priority_rank = case({"high": 3, "medium": 2, "low": 1}, value=Task.priority, else_=0)
@@ -44,7 +44,7 @@ def get_dashboard(
     )
 
     # 2. Fetch Streak
-    streak_summary = calculate_user_streaks(db, current_user.id)
+    streak_summary = calculate_user_streaks(db, current_user.id, today)
 
     # 3. Fetch Active Goals
     active_goals_db = (

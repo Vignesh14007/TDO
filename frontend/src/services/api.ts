@@ -23,6 +23,9 @@ api.interceptors.request.use((config) => {
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  if (config.headers) {
+    config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
   return config;
 });
 

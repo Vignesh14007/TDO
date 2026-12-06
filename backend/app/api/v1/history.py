@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, get_user_today
 from app.models.user import User
 from app.models.task import Task
 from app.schemas.history import HistoryResponse, HistorySummary
@@ -21,9 +21,9 @@ def get_history(
     category: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date = Depends(get_user_today),
 ):
     """Retrieve historical tasks with summary metrics and flexible date filtering."""
-    today = date.today()
     query = db.query(Task).filter(Task.user_id == current_user.id)
 
     # Determine date boundaries

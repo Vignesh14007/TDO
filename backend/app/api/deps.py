@@ -1,5 +1,7 @@
+from datetime import date, datetime
 from typing import Generator, Optional
-from fastapi import Depends, HTTPException, status
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
@@ -56,3 +58,12 @@ def get_current_user(
             detail="Inactive user"
         )
     return user
+
+
+def get_user_today(x_timezone: Optional[str] = Header(None)) -> date:
+    """Return today's date in the client's timezone (X-Timezone header), defaulting to Asia/Kolkata."""
+    try:
+        tz = ZoneInfo(x_timezone) if x_timezone else ZoneInfo("Asia/Kolkata")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("Asia/Kolkata")
+    return datetime.now(tz).date()

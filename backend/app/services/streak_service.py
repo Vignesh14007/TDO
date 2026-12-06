@@ -18,10 +18,9 @@ def get_user_completed_dates(db: Session, user_id: int) -> Set[date]:
     return {row[0] for row in rows if row[0] is not None}
 
 
-def calculate_user_streaks(db: Session, user_id: int) -> StreakSummary:
+def calculate_user_streaks(db: Session, user_id: int, today: date) -> StreakSummary:
     """Calculate deterministic streak and consistency statistics from stored task data."""
     completed_dates = get_user_completed_dates(db, user_id)
-    today = date.today()
     yesterday = today - timedelta(days=1)
 
     # 1. Current Streak
