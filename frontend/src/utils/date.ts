@@ -37,3 +37,25 @@ export function formatLongDate(iso: string, separator = ' '): string {
   const d = fromLocalISODate(iso);
   return `${WEEKDAY_LONG[d.getDay()]}${separator}${d.getDate()} ${MONTH_LONG[d.getMonth()]}`;
 }
+
+/** "6 Dec", with the year when it isn't the current one ("6 Dec 2025"). */
+export function formatDayMonth(iso: string): string {
+  const d = fromLocalISODate(iso);
+  const base = `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
+  return d.getFullYear() === new Date().getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+/** Whole days from a to b (b - a), ignoring time of day. */
+export function daysBetweenISO(a: string, b: string): number {
+  return Math.round((fromLocalISODate(b).getTime() - fromLocalISODate(a).getTime()) / 86_400_000);
+}
+
+/** Group heading for a day: "Today", "Tomorrow", "Yesterday", else "Mon 8 Dec" (+ year if not this year). */
+export function relativeDayLabel(iso: string, today: string = toLocalISODate()): string {
+  const diff = daysBetweenISO(today, iso);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff === -1) return 'Yesterday';
+  const short = formatShortDate(iso);
+  return iso.slice(0, 4) === today.slice(0, 4) ? short : `${short} ${iso.slice(0, 4)}`;
+}

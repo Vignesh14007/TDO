@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 
 export interface SegmentOption<T extends string> {
   value: T;
-  label: string;
+  label: React.ReactNode;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -26,6 +26,8 @@ export function SegmentedControl<T extends string>({
   className = '',
 }: SegmentedControlProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  // With no option selected (e.g. a custom value elsewhere), the first one keeps the tab stop.
+  const hasSelection = options.some((o) => o.value === value);
 
   const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
@@ -53,7 +55,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
+            tabIndex={checked || (!hasSelection && i === 0) ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, i)}
             className={`flex-1 px-3 rounded-[7px] text-day-sm font-medium whitespace-nowrap transition-colors ${

@@ -80,6 +80,8 @@ export const taskService = {
     search?: string;
     sort_by?: string;
     sort_order?: string;
+    limit?: number;
+    offset?: number;
   }) => api.get<Task[]>('/tasks', { params }),
   get: (id: number) => api.get<Task>(`/tasks/${id}`),
   create: (data: Partial<Task>) => api.post<Task>('/tasks', data),
@@ -104,6 +106,8 @@ export const historyService = {
     end_date?: string;
     status?: string;
     category?: string;
+    limit?: number;
+    offset?: number;
   }) => api.get<HistoryResponse>('/history', { params }),
 };
 
