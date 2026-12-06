@@ -4,7 +4,7 @@
 
 services:
   - type: web
-    name: tdo-backend
+    name: tdo-api
     runtime: python
     plan: free
     region: singapore
@@ -25,7 +25,7 @@ services:
         sync: false   # set to your frontend URL, e.g. https://tdo-frontend-xxxx.onrender.com
 
   - type: web
-    name: tdo-frontend
+    name: tdo-app
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
