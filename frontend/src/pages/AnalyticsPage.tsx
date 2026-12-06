@@ -140,15 +140,17 @@ export const AnalyticsPage: React.FC = () => {
             </div>
 
             <div className="h-52 pt-8 pb-3 flex items-end justify-between gap-1 sm:gap-2 border-b border-tdo-border dark:border-tdo-dark-border overflow-x-auto">
-              {data.daily_metrics.map((day) => {
+              {(() => {
                 const maxDay = Math.max(
                   ...data.daily_metrics.map((d) => d.total),
                   5
                 );
+                return data.daily_metrics.map((day, index) => {
                 const completedHeight = (day.completed / maxDay) * 100;
                 const pendingHeight = (day.pending / maxDay) * 100;
 
                 const dayLabel = day.date.slice(5); // MM-DD
+                const showLabel = days !== 30 || index % 3 === 0;
 
                 return (
                   <div
@@ -166,23 +168,24 @@ export const AnalyticsPage: React.FC = () => {
                     </div>
 
                     {/* Stacked Bar */}
-                    <div className="w-full max-w-[20px] flex flex-col justify-end bg-gray-100 dark:bg-neutral-800 rounded-t overflow-hidden">
+                    <div className="w-full max-w-[20px] flex-1 min-h-0 flex flex-col justify-end bg-gray-100 dark:bg-neutral-800 rounded-t overflow-hidden">
                       <div
                         className="w-full bg-gray-300 dark:bg-neutral-600 transition-all duration-300"
-                        style={{ height: `${pendingHeight}%` }}
+                        style={{ height: day.pending > 0 ? `max(3px, ${pendingHeight}%)` : '0%' }}
                       />
                       <div
                         className="w-full bg-tdo-primary dark:bg-white transition-all duration-300"
-                        style={{ height: `${completedHeight}%` }}
+                        style={{ height: day.completed > 0 ? `max(3px, ${completedHeight}%)` : '0%' }}
                       />
                     </div>
 
                     <span className="text-[9px] text-tdo-secondary dark:text-tdo-dark-secondary mt-2 transform -rotate-45 sm:rotate-0 origin-top-left sm:origin-center">
-                      {dayLabel}
+                      {showLabel ? dayLabel : ' '}
                     </span>
                   </div>
                 );
-              })}
+                });
+              })()}
             </div>
 
             <div className="flex items-center justify-end space-x-4 text-xs text-tdo-secondary dark:text-tdo-dark-secondary pt-2">
