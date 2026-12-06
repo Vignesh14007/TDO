@@ -13,6 +13,7 @@ import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { toLocalISODate } from '../utils/date';
 import { Input } from '../components/common/Input';
 
 export const CalendarPage: React.FC = () => {
@@ -20,7 +21,7 @@ export const CalendarPage: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(
-    () => new Date().toISOString().split('T')[0]
+    () => toLocalISODate(new Date())
   );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -41,8 +42,8 @@ export const CalendarPage: React.FC = () => {
   const fetchMonthTasks = async () => {
     try {
       setLoading(true);
-      const start = new Date(year, month, 1).toISOString().split('T')[0];
-      const end = new Date(year, month + 1, 0).toISOString().split('T')[0];
+      const start = toLocalISODate(new Date(year, month, 1));
+      const end = toLocalISODate(new Date(year, month + 1, 0));
       const res = await taskService.list({ start_date: start, end_date: end });
       setTasks(res.data);
     } catch {
@@ -67,7 +68,7 @@ export const CalendarPage: React.FC = () => {
   const handleToday = () => {
     const today = new Date();
     setCurrentDate(today);
-    setSelectedDateStr(today.toISOString().split('T')[0]);
+    setSelectedDateStr(toLocalISODate(today));
   };
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -183,7 +184,7 @@ export const CalendarPage: React.FC = () => {
               const dayTasks = tasksByDate[dateStr] || [];
               const completedCount = dayTasks.filter((t) => t.status === 'completed').length;
               const isToday =
-                new Date().toISOString().split('T')[0] === dateStr;
+                toLocalISODate(new Date()) === dateStr;
 
               return (
                 <div

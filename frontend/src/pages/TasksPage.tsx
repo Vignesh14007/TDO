@@ -16,6 +16,7 @@ import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { toLocalISODate } from '../utils/date';
 
 export const TasksPage: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -35,7 +36,7 @@ export const TasksPage: React.FC = () => {
   // Form Fields
   const [formTitle, setFormTitle] = useState('');
   const [formDescription, setFormDescription] = useState('');
-  const [formDate, setFormDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [formDate, setFormDate] = useState(() => toLocalISODate(new Date()));
   const [formDueDate, setFormDueDate] = useState('');
   const [formPriority, setFormPriority] = useState<'low' | 'medium' | 'high'>('medium');
   const [formCategory, setFormCategory] = useState('General');
@@ -84,7 +85,7 @@ export const TasksPage: React.FC = () => {
     setEditingTask(null);
     setFormTitle('');
     setFormDescription('');
-    setFormDate(new Date().toISOString().split('T')[0]);
+    setFormDate(toLocalISODate(new Date()));
     setFormDueDate('');
     setFormPriority('medium');
     setFormCategory('General');

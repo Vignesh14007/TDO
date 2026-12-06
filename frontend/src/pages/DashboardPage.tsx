@@ -15,6 +15,7 @@ import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { toLocalISODate } from '../utils/date';
 import { Input } from '../components/common/Input';
 
 interface DashboardPageProps {
@@ -81,7 +82,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     if (!newTitle.trim()) return;
     setSubmitting(true);
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = toLocalISODate(new Date());
       await taskService.create({
         title: newTitle.trim(),
         task_date: today,

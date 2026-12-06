@@ -7,6 +7,7 @@ import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
+import { toLocalISODate } from '../utils/date';
 
 export const GoalsPage: React.FC = () => {
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -46,7 +47,7 @@ export const GoalsPage: React.FC = () => {
     setEditingGoal(null);
     setFormTitle('');
     setFormDescription('');
-    setFormStartDate(new Date().toISOString().split('T')[0]);
+    setFormStartDate(toLocalISODate(new Date()));
     setFormEndDate('');
     setFormStatus('active');
     setFormProgress(0);
