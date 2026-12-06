@@ -188,8 +188,8 @@ export const TasksPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <Card className="p-3 sm:p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-3">
+          <div className="relative sm:basis-full lg:basis-auto lg:flex-1 min-w-0">
             <Search className="w-4 h-4 text-gray-400 dark:text-neutral-500 absolute left-3 top-2.5" />
             <input
               type="text"
@@ -200,7 +200,7 @@ export const TasksPage: React.FC = () => {
             />
           </div>
 
-          <div>
+          <div className="sm:flex-1 lg:flex-none lg:w-40">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -213,7 +213,7 @@ export const TasksPage: React.FC = () => {
             </select>
           </div>
 
-          <div>
+          <div className="sm:flex-1 lg:flex-none lg:w-44">
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
@@ -226,7 +226,7 @@ export const TasksPage: React.FC = () => {
             </select>
           </div>
 
-          <div>
+          <div className="sm:flex-1 lg:flex-none lg:w-48">
             <input
               type="text"
               placeholder="Filter by category..."

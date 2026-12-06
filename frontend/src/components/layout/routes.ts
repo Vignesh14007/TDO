@@ -30,6 +30,9 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'insights', label: 'Insights', icon: BarChart3 },
 ];
 
+/** Pages with multi-column layouts get the wide content column (1440px); the rest stay at 1120px. */
+export const WIDE_ROUTES: ReadonlySet<Route> = new Set<Route>(['today', 'calendar', 'insights']);
+
 /** Mobile tab bar: History moves into the user menu. */
 export const TAB_ITEMS: NavItem[] = NAV_ITEMS.filter((item) => item.id !== 'history');
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { NAV_ITEMS, TAB_ITEMS, type NavItem, type Route } from './routes';
+import { NAV_ITEMS, TAB_ITEMS, WIDE_ROUTES, type NavItem, type Route } from './routes';
 import { UserMenu } from './UserMenu';
 
 interface AppShellProps {
@@ -131,7 +131,14 @@ export const AppShell: React.FC<AppShellProps> = ({ activeRoute, onNavigate, chi
         tabIndex={-1}
         className="md:pl-[72px] lg:pl-60 pb-[calc(64px+env(safe-area-inset-bottom)+24px)] md:pb-0 focus:outline-none"
       >
-        <div className="w-full max-w-[1120px] px-4 md:px-10 pt-6 md:pt-8 pb-10">{children}</div>
+        {/* Centered in the space right of the rail; wide pages 1440px, list/form pages 1120px */}
+        <div
+          className={`w-full ${
+            WIDE_ROUTES.has(activeRoute) ? 'max-w-[1440px]' : 'max-w-[1120px]'
+          } mx-auto px-4 md:px-10 pt-6 md:pt-8 pb-10`}
+        >
+          {children}
+        </div>
       </main>
 
       {/* Mobile tab bar */}
