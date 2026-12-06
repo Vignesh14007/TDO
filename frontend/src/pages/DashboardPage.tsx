@@ -10,12 +10,13 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { dashboardService, taskService, goalService } from '../services/api';
-import { DashboardData, Goal } from '../types';
+import { DashboardData, Goal, Priority } from '../types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { toLocalISODate } from '../utils/date';
+import { getErrorMessage } from '../utils/errors';
 import { Input } from '../components/common/Input';
 
 interface DashboardPageProps {
@@ -26,16 +27,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Quick Task Creation state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high'>('medium');
+  const [newPriority, setNewPriority] = useState<Priority>('medium');
   const [newCategory, setNewCategory] = useState('General');
   const [newDuration, setNewDuration] = useState<string>('30');
   const [newGoalId, setNewGoalId] = useState<string>('');
   const [availableGoals, setAvailableGoals] = useState<Goal[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const fetchDashboard = async () => {
     try {
@@ -43,8 +46,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       const res = await dashboardService.get();
       setData(res.data);
       setError(null);
-    } catch (err: any) {
-      setError('Failed to load dashboard data.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load dashboard data.'));
     } finally {
       setLoading(false);
     }
@@ -55,11 +58,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   }, []);
 
   const openCreateModal = async () => {
+    setFormError(null);
     try {
       const res = await goalService.list('active');
       setAvailableGoals(res.data);
-    } catch {
-      // optional fallback
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, 'Failed to load goals.'));
     }
     setIsModalOpen(true);
   };
@@ -71,9 +75,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       } else {
         await taskService.complete(taskId);
       }
+      setActionError(null);
       fetchDashboard();
-    } catch {
-      // error handled silently
+    } catch (err: unknown) {
+      setActionError(getErrorMessage(err, 'Failed to update task.'));
     }
   };
 
@@ -81,6 +86,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     setSubmitting(true);
+    setFormError(null);
     try {
       const today = toLocalISODate(new Date());
       await taskService.create({
@@ -94,8 +100,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       setIsModalOpen(false);
       setNewTitle('');
       fetchDashboard();
-    } catch (err) {
-      // error handling
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, 'Failed to create task.'));
     } finally {
       setSubmitting(false);
     }
@@ -138,6 +144,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           Add Today’s Task
         </Button>
       </div>
+
+      {actionError && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {actionError}
+        </div>
+      )}
 
       {/* Primary KPI Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -321,6 +333,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* Quick Add Task Modal */}
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Create Task for Today">
         <form onSubmit={handleCreateTask} className="space-y-4">
+          {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
           <Input
             label="Task Title"
             placeholder="e.g., Complete chapter 3 review"
@@ -336,7 +349,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <select
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-tdo-dark-card border border-tdo-border dark:border-tdo-dark-border rounded text-tdo-primary dark:text-tdo-dark-primary focus:outline-none focus:border-tdo-primary dark:focus:border-white"
                 value={newPriority}
-                onChange={(e) => setNewPriority(e.target.value as any)}
+                onChange={(e) => setNewPriority(e.target.value as Priority)}
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>

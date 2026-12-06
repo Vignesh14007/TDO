@@ -7,15 +7,17 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { historyService } from '../services/api';
-import { HistoryResponse } from '../types';
+import { HistoryResponse, HistoryPeriod } from '../types';
 import { Card } from '../components/common/Card';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { getErrorMessage } from '../utils/errors';
 
 export const HistoryPage: React.FC = () => {
   const [data, setData] = useState<HistoryResponse | null>(null);
-  const [period, setPeriod] = useState<'today' | 'this_week' | 'this_month' | 'all'>('this_month');
+  const [period, setPeriod] = useState<HistoryPeriod>('this_month');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchHistory = async () => {
     try {
@@ -25,8 +27,9 @@ export const HistoryPage: React.FC = () => {
         status: statusFilter || undefined,
       });
       setData(res.data);
-    } catch {
-      // error handling
+      setError(null);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load history.'));
     } finally {
       setLoading(false);
     }
@@ -58,15 +61,15 @@ export const HistoryPage: React.FC = () => {
       {/* Filter Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-tdo-border dark:border-tdo-dark-border pb-3">
         <div className="flex items-center space-x-1.5 text-xs">
-          {[
+          {([
             { id: 'today', label: 'Today' },
             { id: 'this_week', label: 'This Week' },
             { id: 'this_month', label: 'This Month' },
             { id: 'all', label: 'All Time' },
-          ].map((tab) => (
+          ] as { id: HistoryPeriod; label: string }[]).map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setPeriod(tab.id as any)}
+              onClick={() => setPeriod(tab.id)}
               className={`px-3 py-1.5 rounded transition-colors font-medium ${
                 period === tab.id
                   ? 'bg-tdo-primary dark:bg-white text-white dark:text-tdo-primary shadow-sm'
@@ -91,6 +94,12 @@ export const HistoryPage: React.FC = () => {
           </select>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       {data && (

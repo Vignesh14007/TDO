@@ -15,6 +15,11 @@ export interface AuthResponse {
   };
 }
 
+export type Priority = 'low' | 'medium' | 'high';
+export type TaskStatus = 'pending' | 'completed' | 'cancelled';
+export type GoalStatus = 'active' | 'completed' | 'archived';
+export type HistoryPeriod = 'today' | 'this_week' | 'this_month' | 'all';
+
 export interface Goal {
   id: number;
   user_id: number;
@@ -22,7 +27,7 @@ export interface Goal {
   description?: string | null;
   start_date?: string | null;
   end_date?: string | null;
-  status: 'active' | 'completed' | 'archived';
+  status: GoalStatus;
   progress: number;
   created_at: string;
   updated_at: string;
@@ -36,13 +41,35 @@ export interface Task {
   description?: string | null;
   task_date: string;
   due_date?: string | null;
-  priority: 'low' | 'medium' | 'high';
+  priority: Priority;
   category: string;
   duration?: number | null;
-  status: 'pending' | 'completed' | 'cancelled';
+  status: TaskStatus;
   completed_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// Update payloads: an omitted field is left unchanged, null clears an optional field.
+export interface TaskUpdatePayload {
+  title?: string;
+  description?: string | null;
+  task_date?: string;
+  due_date?: string | null;
+  priority?: Priority;
+  category?: string;
+  duration?: number | null;
+  goal_id?: number | null;
+  status?: TaskStatus;
+}
+
+export interface GoalUpdatePayload {
+  title?: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  status?: GoalStatus;
+  progress?: number;
 }
 
 export interface TodaySummary {

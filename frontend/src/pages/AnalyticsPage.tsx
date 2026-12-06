@@ -8,19 +8,22 @@ import {
 import { analyticsService } from '../services/api';
 import { AnalyticsData } from '../types';
 import { Card } from '../components/common/Card';
+import { getErrorMessage } from '../utils/errors';
 
 export const AnalyticsPage: React.FC = () => {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [days, setDays] = useState<number>(14);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
       const res = await analyticsService.get(days);
       setData(res.data);
-    } catch {
-      // error handle
+      setError(null);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load analytics.'));
     } finally {
       setLoading(false);
     }
@@ -60,10 +63,16 @@ export const AnalyticsPage: React.FC = () => {
         </div>
       </div>
 
+      {error && data && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
+
       {loading && !data ? (
         <div className="p-12 text-center text-xs text-tdo-secondary dark:text-tdo-dark-secondary">Calculating metrics...</div>
       ) : !data ? (
-        <Card className="p-8 text-center text-xs text-red-600 dark:text-red-400">Failed to load analytics.</Card>
+        <Card className="p-8 text-center text-xs text-red-600 dark:text-red-400">{error || 'Failed to load analytics.'}</Card>
       ) : (
         <>
           {/* Key Metric Highlights */}

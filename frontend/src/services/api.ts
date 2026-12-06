@@ -8,6 +8,9 @@ import {
   StreakSummary,
   HistoryResponse,
   AnalyticsData,
+  TaskUpdatePayload,
+  GoalUpdatePayload,
+  HistoryPeriod,
 } from '../types';
 
 const api = axios.create({
@@ -61,7 +64,7 @@ export const goalService = {
     api.get<Goal[]>('/goals', { params: { status } }),
   get: (id: number) => api.get<Goal>(`/goals/${id}`),
   create: (data: Partial<Goal>) => api.post<Goal>('/goals', data),
-  update: (id: number, data: Partial<Goal>) => api.put<Goal>(`/goals/${id}`, data),
+  update: (id: number, data: GoalUpdatePayload) => api.put<Goal>(`/goals/${id}`, data),
   delete: (id: number) => api.delete(`/goals/${id}`),
 };
 
@@ -80,7 +83,7 @@ export const taskService = {
   }) => api.get<Task[]>('/tasks', { params }),
   get: (id: number) => api.get<Task>(`/tasks/${id}`),
   create: (data: Partial<Task>) => api.post<Task>('/tasks', data),
-  update: (id: number, data: Partial<Task>) => api.put<Task>(`/tasks/${id}`, data),
+  update: (id: number, data: TaskUpdatePayload) => api.put<Task>(`/tasks/${id}`, data),
   delete: (id: number) => api.delete(`/tasks/${id}`),
   complete: (id: number) => api.post<Task>(`/tasks/${id}/complete`),
   uncomplete: (id: number) => api.post<Task>(`/tasks/${id}/uncomplete`),
@@ -96,7 +99,7 @@ export const streakService = {
 
 export const historyService = {
   get: (params?: {
-    period?: string;
+    period?: HistoryPeriod;
     start_date?: string;
     end_date?: string;
     status?: string;

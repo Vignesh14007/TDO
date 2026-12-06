@@ -10,18 +10,20 @@ import {
   Edit2,
 } from 'lucide-react';
 import { taskService, goalService } from '../services/api';
-import { Task, Goal } from '../types';
+import { Task, Goal, Priority, TaskUpdatePayload } from '../types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { toLocalISODate } from '../utils/date';
+import { getErrorMessage } from '../utils/errors';
 
 export const TasksPage: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -38,11 +40,12 @@ export const TasksPage: React.FC = () => {
   const [formDescription, setFormDescription] = useState('');
   const [formDate, setFormDate] = useState(() => toLocalISODate(new Date()));
   const [formDueDate, setFormDueDate] = useState('');
-  const [formPriority, setFormPriority] = useState<'low' | 'medium' | 'high'>('medium');
+  const [formPriority, setFormPriority] = useState<Priority>('medium');
   const [formCategory, setFormCategory] = useState('General');
   const [formDuration, setFormDuration] = useState('30');
   const [formGoalId, setFormGoalId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const fetchTasks = async () => {
     try {
@@ -54,8 +57,9 @@ export const TasksPage: React.FC = () => {
         category: categoryFilter || undefined,
       });
       setTasks(res.data);
-    } catch {
-      // error handling
+      setError(null);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load tasks.'));
     } finally {
       setLoading(false);
     }
@@ -65,8 +69,8 @@ export const TasksPage: React.FC = () => {
     try {
       const res = await goalService.list('active');
       setGoals(res.data);
-    } catch {
-      // no-op
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load goals.'));
     }
   };
 
@@ -91,6 +95,7 @@ export const TasksPage: React.FC = () => {
     setFormCategory('General');
     setFormDuration('30');
     setFormGoalId('');
+    setFormError(null);
     setIsModalOpen(true);
   };
 
@@ -104,6 +109,7 @@ export const TasksPage: React.FC = () => {
     setFormCategory(task.category);
     setFormDuration(task.duration ? task.duration.toString() : '');
     setFormGoalId(task.goal_id ? task.goal_id.toString() : '');
+    setFormError(null);
     setIsModalOpen(true);
   };
 
@@ -115,8 +121,8 @@ export const TasksPage: React.FC = () => {
         await taskService.complete(task.id);
       }
       fetchTasks();
-    } catch {
-      // handle error
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to update task.'));
     }
   };
 
@@ -125,8 +131,8 @@ export const TasksPage: React.FC = () => {
     try {
       await taskService.delete(id);
       fetchTasks();
-    } catch {
-      // handle error
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to delete task.'));
     }
   };
 
@@ -136,7 +142,7 @@ export const TasksPage: React.FC = () => {
     setSubmitting(true);
 
     try {
-      const payload: Partial<Task> = {
+      const payload: TaskUpdatePayload = {
         title: formTitle.trim(),
         description: formDescription.trim() || null,
         task_date: formDate,
@@ -154,8 +160,8 @@ export const TasksPage: React.FC = () => {
       }
       setIsModalOpen(false);
       fetchTasks();
-    } catch {
-      // error handle
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, 'Failed to save task.'));
     } finally {
       setSubmitting(false);
     }
@@ -178,6 +184,12 @@ export const TasksPage: React.FC = () => {
           Create Task
         </Button>
       </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <Card className="p-3 sm:p-4">
@@ -328,6 +340,7 @@ export const TasksPage: React.FC = () => {
         title={editingTask ? 'Edit Task' : 'Create New Task'}
       >
         <form onSubmit={handleSubmitForm} className="space-y-4">
+          {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
           <Input
             label="Task Title"
             placeholder="e.g., Finalize project report"
@@ -372,7 +385,7 @@ export const TasksPage: React.FC = () => {
               <select
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-tdo-dark-card border border-tdo-border dark:border-tdo-dark-border rounded text-tdo-primary dark:text-tdo-dark-primary focus:outline-none focus:border-tdo-primary dark:focus:border-white"
                 value={formPriority}
-                onChange={(e) => setFormPriority(e.target.value as any)}
+                onChange={(e) => setFormPriority(e.target.value as Priority)}
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>

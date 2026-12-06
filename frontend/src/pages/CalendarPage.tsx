@@ -8,28 +8,31 @@ import {
   Clock,
 } from 'lucide-react';
 import { taskService } from '../services/api';
-import { Task } from '../types';
+import { Task, Priority } from '../types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { toLocalISODate } from '../utils/date';
+import { getErrorMessage } from '../utils/errors';
 import { Input } from '../components/common/Input';
 
 export const CalendarPage: React.FC = () => {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(
     () => toLocalISODate(new Date())
   );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high'>('medium');
+  const [newPriority, setNewPriority] = useState<Priority>('medium');
   const [newCategory, setNewCategory] = useState('General');
   const [newDuration, setNewDuration] = useState('30');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -46,8 +49,9 @@ export const CalendarPage: React.FC = () => {
       const end = toLocalISODate(new Date(year, month + 1, 0));
       const res = await taskService.list({ start_date: start, end_date: end });
       setTasks(res.data);
-    } catch {
-      // error
+      setError(null);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load tasks for this month.'));
     } finally {
       setLoading(false);
     }
@@ -90,8 +94,8 @@ export const CalendarPage: React.FC = () => {
         await taskService.complete(task.id);
       }
       fetchMonthTasks();
-    } catch {
-      // no-op
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to update task.'));
     }
   };
 
@@ -99,6 +103,7 @@ export const CalendarPage: React.FC = () => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     setSubmitting(true);
+    setFormError(null);
     try {
       await taskService.create({
         title: newTitle.trim(),
@@ -110,8 +115,8 @@ export const CalendarPage: React.FC = () => {
       setIsModalOpen(false);
       setNewTitle('');
       fetchMonthTasks();
-    } catch {
-      // handle error
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, 'Failed to create task.'));
     } finally {
       setSubmitting(false);
     }
@@ -154,6 +159,12 @@ export const CalendarPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Calendar Grid */}
@@ -311,6 +322,7 @@ export const CalendarPage: React.FC = () => {
         title={`Add Task for ${selectedDateStr}`}
       >
         <form onSubmit={handleCreateTask} className="space-y-4">
+          {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
           <Input
             label="Task Title"
             placeholder="e.g., Read technical specification"
@@ -326,7 +338,7 @@ export const CalendarPage: React.FC = () => {
               <select
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-tdo-dark-card border border-tdo-border dark:border-tdo-dark-border rounded text-tdo-primary dark:text-tdo-dark-primary focus:outline-none focus:border-tdo-primary dark:focus:border-white"
                 value={newPriority}
-                onChange={(e) => setNewPriority(e.target.value as any)}
+                onChange={(e) => setNewPriority(e.target.value as Priority)}
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>

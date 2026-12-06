@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Target, Calendar, Edit2, Trash2 } from 'lucide-react';
 import { goalService } from '../services/api';
-import { Goal } from '../types';
+import { Goal, GoalStatus, GoalUpdatePayload } from '../types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { toLocalISODate } from '../utils/date';
+import { getErrorMessage } from '../utils/errors';
 
 export const GoalsPage: React.FC = () => {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
 
   // Modal State
@@ -23,17 +25,19 @@ export const GoalsPage: React.FC = () => {
   const [formDescription, setFormDescription] = useState('');
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
-  const [formStatus, setFormStatus] = useState<'active' | 'completed' | 'archived'>('active');
+  const [formStatus, setFormStatus] = useState<GoalStatus>('active');
   const [formProgress, setFormProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const fetchGoals = async () => {
     try {
       setLoading(true);
       const res = await goalService.list(statusFilter || undefined);
       setGoals(res.data);
-    } catch {
-      // handle error
+      setError(null);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to load goals.'));
     } finally {
       setLoading(false);
     }
@@ -51,6 +55,7 @@ export const GoalsPage: React.FC = () => {
     setFormEndDate('');
     setFormStatus('active');
     setFormProgress(0);
+    setFormError(null);
     setIsModalOpen(true);
   };
 
@@ -62,6 +67,7 @@ export const GoalsPage: React.FC = () => {
     setFormEndDate(goal.end_date || '');
     setFormStatus(goal.status);
     setFormProgress(goal.progress);
+    setFormError(null);
     setIsModalOpen(true);
   };
 
@@ -71,8 +77,8 @@ export const GoalsPage: React.FC = () => {
     try {
       await goalService.delete(id);
       fetchGoals();
-    } catch {
-      // handle error
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to delete goal.'));
     }
   };
 
@@ -82,7 +88,7 @@ export const GoalsPage: React.FC = () => {
     setSubmitting(true);
 
     try {
-      const payload: Partial<Goal> = {
+      const payload: GoalUpdatePayload = {
         title: formTitle.trim(),
         description: formDescription.trim() || null,
         start_date: formStartDate || null,
@@ -98,8 +104,8 @@ export const GoalsPage: React.FC = () => {
       }
       setIsModalOpen(false);
       fetchGoals();
-    } catch {
-      // handle error
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, 'Failed to save goal.'));
     } finally {
       setSubmitting(false);
     }
@@ -139,6 +145,12 @@ export const GoalsPage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Goals Grid */}
       {loading ? (
@@ -221,6 +233,7 @@ export const GoalsPage: React.FC = () => {
         title={editingGoal ? 'Edit Goal' : 'Create Goal'}
       >
         <form onSubmit={handleSubmitForm} className="space-y-4">
+          {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
           <Input
             label="Goal Title"
             placeholder="e.g., Build and ship TDO V1"
@@ -264,7 +277,7 @@ export const GoalsPage: React.FC = () => {
               <select
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-tdo-dark-card border border-tdo-border dark:border-tdo-dark-border rounded text-tdo-primary dark:text-tdo-dark-primary focus:outline-none focus:border-tdo-primary dark:focus:border-white"
                 value={formStatus}
-                onChange={(e) => setFormStatus(e.target.value as any)}
+                onChange={(e) => setFormStatus(e.target.value as GoalStatus)}
               >
                 <option value="active">Active</option>
                 <option value="completed">Completed</option>
