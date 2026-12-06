@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 
 class TaskBase(BaseModel):
@@ -15,7 +15,18 @@ class TaskBase(BaseModel):
 
 
 class TaskCreate(TaskBase):
-    pass
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Title cannot be empty.")
+        return v
+
+    @model_validator(mode="after")
+    def due_date_not_before_task_date(self) -> "TaskCreate":
+        if self.due_date is not None and self.due_date < self.task_date:
+            raise ValueError("Due date cannot be before the task date.")
+        return self
 
 
 class TaskUpdate(BaseModel):
@@ -28,6 +39,13 @@ class TaskUpdate(BaseModel):
     duration: Optional[int] = Field(None, ge=1, le=1440)
     goal_id: Optional[int] = None
     status: Optional[str] = Field(None, pattern="^(pending|completed|cancelled)$")
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            raise ValueError("Title cannot be empty.")
+        return v
 
 
 class TaskOut(TaskBase):

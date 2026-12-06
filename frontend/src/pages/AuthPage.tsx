@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Card } from '../components/common/Card';
+import { getErrorMessage } from '../utils/errors';
 
 export const AuthPage: React.FC = () => {
   const [isRegister, setIsRegister] = useState(false);
@@ -33,9 +34,8 @@ export const AuthPage: React.FC = () => {
       } else {
         await login(email, password);
       }
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.detail || 'An error occurred during authentication. Please try again.';
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'An error occurred during authentication. Please try again.');
       setError(msg);
     } finally {
       setLoading(false);

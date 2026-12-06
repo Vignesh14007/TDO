@@ -6,6 +6,7 @@ import { userService } from '../services/api';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
+import { getErrorMessage } from '../utils/errors';
 
 export const ProfilePage: React.FC = () => {
   const { user, logout, refreshUser } = useAuth();
@@ -29,6 +30,11 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
+    if (password && password.length < 8) {
+      setErrorMsg('New password must be at least 8 characters.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await userService.updateProfile({
@@ -41,8 +47,8 @@ export const ProfilePage: React.FC = () => {
       setConfirmPassword('');
       setCurrentPassword('');
       setSuccessMsg('Profile updated successfully.');
-    } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || 'Failed to update profile.');
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, 'Failed to update profile.'));
     } finally {
       setSubmitting(false);
     }

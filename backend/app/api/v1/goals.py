@@ -76,18 +76,32 @@ def update_goal(
             detail="Goal not found.",
         )
 
-    if goal_in.title is not None:
-        goal.title = goal_in.title.strip()
-    if goal_in.description is not None:
-        goal.description = goal_in.description.strip() if goal_in.description else None
-    if goal_in.start_date is not None:
-        goal.start_date = goal_in.start_date
-    if goal_in.end_date is not None:
-        goal.end_date = goal_in.end_date
-    if goal_in.status is not None:
-        goal.status = goal_in.status
-    if goal_in.progress is not None:
-        goal.progress = goal_in.progress
+    # Only fields present in the request are applied; an explicit null clears an optional field
+    data = goal_in.model_dump(exclude_unset=True)
+
+    for field in ("title", "status", "progress"):
+        if field in data and data[field] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{field} cannot be null.",
+            )
+
+    # Validate dates against the merged (existing + new) values
+    new_start = data.get("start_date", goal.start_date)
+    new_end = data.get("end_date", goal.end_date)
+    if new_start is not None and new_end is not None and new_end < new_start:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="End date cannot be before the start date.",
+        )
+
+    if isinstance(data.get("title"), str):
+        data["title"] = data["title"].strip()
+    if isinstance(data.get("description"), str):
+        data["description"] = data["description"].strip() or None
+
+    for field, value in data.items():
+        setattr(goal, field, value)
 
     db.add(goal)
     db.commit()

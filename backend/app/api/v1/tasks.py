@@ -25,6 +25,8 @@ def list_tasks(
     search: Optional[str] = None,
     sort_by: str = Query("task_date", pattern="^(task_date|priority|created_at)$"),
     sort_order: str = Query("asc", pattern="^(asc|desc)$"),
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -58,13 +60,13 @@ def list_tasks(
     order_func = desc if sort_order == "desc" else asc
     if sort_by == "priority":
         priority_rank = case({"high": 3, "medium": 2, "low": 1}, value=Task.priority, else_=0)
-        query = query.order_by(order_func(priority_rank), Task.task_date.asc())
+        query = query.order_by(order_func(priority_rank), Task.task_date.asc(), Task.id.asc())
     elif sort_by == "created_at":
-        query = query.order_by(order_func(Task.created_at))
+        query = query.order_by(order_func(Task.created_at), Task.id.asc())
     else:
-        query = query.order_by(order_func(Task.task_date), Task.created_at.asc())
+        query = query.order_by(order_func(Task.task_date), Task.created_at.asc(), Task.id.asc())
 
-    return query.all()
+    return query.offset(offset).limit(limit).all()
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
@@ -91,7 +93,7 @@ def create_task(
         task_date=task_in.task_date,
         due_date=task_in.due_date,
         priority=task_in.priority,
-        category=task_in.category.strip(),
+        category=task_in.category.strip().lower(),
         duration=task_in.duration,
         status="pending",
     )
@@ -132,36 +134,49 @@ def update_task(
             detail="Task not found.",
         )
 
-    # If updating goal_id, verify ownership
-    if task_in.goal_id is not None:
-        if task_in.goal_id != task.goal_id:
-            goal = db.query(Goal).filter(Goal.id == task_in.goal_id, Goal.user_id == current_user.id).first()
-            if not goal:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Referenced goal does not exist or does not belong to you.",
-                )
-            task.goal_id = task_in.goal_id
+    # Only fields present in the request are applied; an explicit null clears an optional field
+    data = task_in.model_dump(exclude_unset=True)
 
-    if task_in.title is not None:
-        task.title = task_in.title.strip()
-    if task_in.description is not None:
-        task.description = task_in.description.strip() if task_in.description else None
-    if task_in.task_date is not None:
-        task.task_date = task_in.task_date
-    if task_in.due_date is not None:
-        task.due_date = task_in.due_date
-    if task_in.priority is not None:
-        task.priority = task_in.priority
-    if task_in.category is not None:
-        task.category = task_in.category.strip()
-    if task_in.duration is not None:
-        task.duration = task_in.duration
-    if task_in.status is not None:
-        task.status = task_in.status
-        if task_in.status == "completed":
+    for field in ("title", "task_date", "priority", "category", "status"):
+        if field in data and data[field] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{field} cannot be null.",
+            )
+
+    # If linking to a goal, verify ownership (goal_id: null unlinks)
+    if data.get("goal_id") is not None and data["goal_id"] != task.goal_id:
+        goal = db.query(Goal).filter(Goal.id == data["goal_id"], Goal.user_id == current_user.id).first()
+        if not goal:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Referenced goal does not exist or does not belong to you.",
+            )
+
+    # Validate dates against the merged (existing + new) values
+    new_task_date = data.get("task_date", task.task_date)
+    new_due_date = data.get("due_date", task.due_date)
+    if new_due_date is not None and new_task_date is not None and new_due_date < new_task_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Due date cannot be before the task date.",
+        )
+
+    for field in ("title", "category"):
+        if isinstance(data.get(field), str):
+            data[field] = data[field].strip()
+    if isinstance(data.get("description"), str):
+        data["description"] = data["description"].strip() or None
+    if isinstance(data.get("category"), str):
+        data["category"] = data["category"].lower()
+
+    for field, value in data.items():
+        setattr(task, field, value)
+
+    if "status" in data:
+        if data["status"] == "completed":
             task.completed_at = datetime.now(timezone.utc)
-        elif task_in.status == "pending":
+        elif data["status"] in ("pending", "cancelled"):
             task.completed_at = None
 
     db.add(task)

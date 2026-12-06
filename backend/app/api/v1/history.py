@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user, get_user_today
@@ -19,6 +20,8 @@ def get_history(
     end_date: Optional[date] = None,
     status_filter: Optional[str] = Query(None, alias="status", pattern="^(pending|completed|cancelled)$"),
     category: Optional[str] = None,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     today: date = Depends(get_user_today),
@@ -47,13 +50,14 @@ def get_history(
     if category:
         query = query.filter(Task.category.ilike(category))
 
-    tasks_db = query.order_by(Task.task_date.desc(), Task.created_at.desc()).all()
-
-    total = len(tasks_db)
-    completed = sum(1 for t in tasks_db if t.status == "completed")
-    pending = sum(1 for t in tasks_db if t.status == "pending")
-    cancelled = sum(1 for t in tasks_db if t.status == "cancelled")
-    total_duration = sum(t.duration for t in tasks_db if t.duration and t.status == "completed")
+    # Summary covers ALL matching tasks (computed in SQL, before pagination)
+    total, completed, pending, cancelled, total_duration = query.with_entities(
+        func.count(Task.id),
+        func.coalesce(func.sum(case((Task.status == "completed", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Task.status == "pending", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Task.status == "cancelled", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Task.status == "completed", Task.duration), else_=0)), 0),
+    ).one()
 
     summary = HistorySummary(
         total_tasks=total,
@@ -61,6 +65,14 @@ def get_history(
         pending_tasks=pending,
         cancelled_tasks=cancelled,
         total_duration_minutes=total_duration,
+    )
+
+    # Only the returned task list is paginated
+    tasks_db = (
+        query.order_by(Task.task_date.desc(), Task.created_at.desc(), Task.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
     )
 
     return HistoryResponse(

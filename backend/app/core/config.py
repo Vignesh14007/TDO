@@ -1,6 +1,6 @@
-from typing import List, Union
-from pydantic import AnyHttpUrl, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Annotated, List, Union
+from pydantic import AnyHttpUrl, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
         return v
 
     # CORS origins
-    BACKEND_CORS_ORIGINS: List[str] = [
+    BACKEND_CORS_ORIGINS: Annotated[List[str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
@@ -36,14 +36,26 @@ class Settings(BaseSettings):
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
         if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+            return [i.strip().rstrip("/") for i in v.split(",") if i.strip()]
         elif isinstance(v, str) and v.startswith("["):
             import json
             try:
-                return json.loads(v)
+                return [str(i).strip().rstrip("/") for i in json.loads(v)]
             except Exception:
-                return [v]
+                return [v.rstrip("/")]
+        if isinstance(v, list):
+            return [str(i).strip().rstrip("/") for i in v]
         return v
+
+    @model_validator(mode="after")
+    def check_secret_key_strength(self) -> "Settings":
+        if self.ENVIRONMENT == "production" and (
+            len(self.SECRET_KEY) < 32 or "change-in-production" in self.SECRET_KEY
+        ):
+            raise ValueError(
+                "SECRET_KEY is too weak for production. Generate one with: openssl rand -hex 32"
+            )
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
