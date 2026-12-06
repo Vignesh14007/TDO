@@ -13,7 +13,7 @@ interface TaskRowProps {
 
 // Priority by length and tone: high = full height ink, medium = half ink, low = half muted.
 // Muted is ≥ 5.9:1 on the surface in both themes. Red stays reserved for the Overdue heading.
-const PRIORITY_BAR: Record<string, string> = {
+export const PRIORITY_BAR: Record<string, string> = {
   high: 'top-0 bottom-0 bg-day-ink',
   medium: 'top-1/4 bottom-1/4 bg-day-ink',
   low: 'top-1/4 bottom-1/4 bg-day-muted',

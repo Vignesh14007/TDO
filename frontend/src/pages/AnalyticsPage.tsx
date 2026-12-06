@@ -1,272 +1,221 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Flame,
-  Trophy,
-  CheckCircle2,
-  Percent,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { analyticsService } from '../services/api';
 import { AnalyticsData } from '../types';
-import { Card } from '../components/common/Card';
+import { Button } from '../components/common/Button';
+import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
+import { DailyChart } from '../components/insights/DailyChart';
+import { BreakdownItem, BreakdownList } from '../components/insights/Breakdown';
 import { getErrorMessage } from '../utils/errors';
 
+type Range = '7' | '14' | '30' | '90';
+
+const RANGE_OPTIONS: SegmentOption<Range>[] = [
+  { value: '7', label: '7 days' },
+  { value: '14', label: '14 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+];
+
+const PRIORITY_ORDER = ['high', 'medium', 'low'];
+const CATEGORY_LIMIT = 6;
+
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+/** Numbers in the sentence use tabular figures. */
+const Num: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="tabular-nums">{children}</span>
+);
+
+const Panel: React.FC<{ title: string; children: React.ReactNode; className?: string }> = ({
+  title,
+  children,
+  className = '',
+}) => (
+  <section className={`bg-day-surface border border-day-line rounded-container p-5 sm:p-6 ${className}`}>
+    <h2 className="font-display text-day-md font-semibold text-day-ink mb-5">{title}</h2>
+    {children}
+  </section>
+);
+
+/** Raised blocks in the shape of the final layout. */
+const Skeleton: React.FC = () => (
+  <div aria-hidden="true" className="space-y-8 animate-pulse">
+    <div className="space-y-3 max-w-[70ch]">
+      <div className="h-7 rounded-control bg-day-raised w-full" />
+      <div className="h-7 rounded-control bg-day-raised w-2/3" />
+      <div className="h-5 rounded-control bg-day-raised w-1/3 mt-4" />
+    </div>
+    <div className="h-[330px] rounded-container bg-day-raised" />
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="h-64 rounded-container bg-day-raised" />
+      <div className="h-64 rounded-container bg-day-raised" />
+    </div>
+  </div>
+);
+
 export const AnalyticsPage: React.FC = () => {
+  const [range, setRange] = useState<Range>('14');
   const [data, setData] = useState<AnalyticsData | null>(null);
-  const [days, setDays] = useState<number>(14);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAllCategories, setShowAllCategories] = useState(false);
+  const requestId = useRef(0);
+
+  const days = Number(range);
 
   const fetchAnalytics = async () => {
+    const id = ++requestId.current;
+    setLoading(true);
     try {
-      setLoading(true);
       const res = await analyticsService.get(days);
+      if (id !== requestId.current) return;
       setData(res.data);
       setError(null);
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to load analytics.'));
+      if (id !== requestId.current) return;
+      setError(getErrorMessage(err, 'Failed to load insights.'));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchAnalytics();
-  }, [days]);
+  }, [range]);
 
-  return (
-    <div className="space-y-6 w-full">
-      {/* Header and Window Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-day-2xl font-semibold text-day-ink">Insights</h1>
-        </div>
+  const categories = useMemo<BreakdownItem[]>(
+    () =>
+      (data?.category_breakdown ?? [])
+        .filter((c) => c.total > 0)
+        .sort((a, b) => b.total - a.total)
+        .map((c) => ({ key: c.category.toLowerCase(), label: c.category, done: c.completed, total: c.total })),
+    [data]
+  );
 
-        <div className="flex items-center space-x-1.5 text-xs border border-tdo-border dark:border-tdo-dark-border p-1 rounded bg-white dark:bg-tdo-dark-surface">
-          {[7, 14, 30].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              className={`px-3 py-1 rounded transition-colors font-medium ${
-                days === d
-                  ? 'bg-tdo-primary dark:bg-white text-white dark:text-tdo-primary shadow-sm'
-                  : 'text-tdo-secondary dark:text-tdo-dark-secondary hover:text-tdo-primary dark:hover:text-white hover:bg-tdo-surface dark:hover:bg-neutral-800'
-              }`}
-            >
-              Last {d} Days
-            </button>
-          ))}
+  const priorities = useMemo<BreakdownItem[]>(() => {
+    const byKey = new Map((data?.priority_breakdown ?? []).map((p) => [p.priority.toLowerCase(), p]));
+    return PRIORITY_ORDER.map((p) => {
+      const m = byKey.get(p);
+      return {
+        key: p,
+        label: p.charAt(0).toUpperCase() + p.slice(1),
+        done: m?.completed ?? 0,
+        total: m?.total ?? 0,
+        priority: p,
+      };
+    });
+  }, [data]);
+
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <h1 className="font-display text-day-2xl font-semibold text-day-ink">Insights</h1>
+      <SegmentedControl label="Range" options={RANGE_OPTIONS} value={range} onChange={setRange} />
+    </div>
+  );
+
+  const errorBox = error && (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 p-3 pl-4 rounded-control border border-day-danger/40 bg-day-danger/10 text-day-sm text-day-danger"
+    >
+      <span>{error}</span>
+      <Button variant="secondary" onClick={fetchAnalytics}>
+        Try again
+      </Button>
+    </div>
+  );
+
+  if (!data) {
+    return (
+      <div className="space-y-8 w-full">
+        {header}
+        {errorBox}
+        {loading && <Skeleton />}
+      </div>
+    );
+  }
+
+  // Nothing completed ever and nothing planned in range: no report to write yet.
+  if (data.total_tasks === 0 && data.streak.total_active_days === 0) {
+    return (
+      <div className="space-y-8 w-full">
+        {header}
+        {errorBox}
+        <div className="py-12 px-6 text-center bg-day-surface border border-day-line rounded-container">
+          <p className="text-day-md text-day-ink mb-4">Insights appear once you’ve completed a few tasks.</p>
+          <a
+            href="#today"
+            className="inline-flex items-center h-10 px-4 rounded-control bg-day-ink text-day-surface text-day-sm font-medium hover:bg-day-ink/90 transition-colors"
+          >
+            Go to Today
+          </a>
         </div>
       </div>
+    );
+  }
 
-      {error && data && (
-        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded text-xs text-red-700 dark:text-red-400">
-          {error}
+  const workedDays = data.daily_metrics.filter((d) => d.completed > 0).length;
+  const pctDone = data.total_tasks > 0 ? Math.round((data.completed_tasks / data.total_tasks) * 100) : 0;
+  const { current_streak: current, longest_streak: best } = data.streak;
+  const visibleCategories = showAllCategories ? categories : categories.slice(0, CATEGORY_LIMIT);
+  const categoryScale = Math.max(0, ...categories.map((c) => c.total));
+  const priorityScale = Math.max(0, ...priorities.map((p) => p.total));
+
+  return (
+    <div className="space-y-8 w-full">
+      {header}
+      {errorBox}
+
+      <div className={`space-y-8 transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading || undefined}>
+        {/* The report's first paragraph */}
+        <div aria-live="polite">
+          <p className="font-display text-day-xl font-semibold text-day-ink max-w-[70ch]">
+            {data.total_tasks === 0 ? (
+              <>
+                No tasks in the last <Num>{days}</Num> days yet.
+              </>
+            ) : (
+              <>
+                You finished <Num>{pctDone}%</Num> of your planned tasks in the last <Num>{days}</Num> days, and worked
+                on <Num>{workedDays}</Num> of those {plural(workedDays, 'day')}.
+              </>
+            )}
+          </p>
+          <p className="mt-3 text-day-md text-day-muted">
+            Current streak <Num>{current}</Num> {plural(current, 'day')}. Best <Num>{best}</Num> {plural(best, 'day')}.
+          </p>
         </div>
-      )}
 
-      {loading && !data ? (
-        <div className="p-12 text-center text-xs text-tdo-secondary dark:text-tdo-dark-secondary">Calculating metrics...</div>
-      ) : !data ? (
-        <Card className="p-8 text-center text-xs text-red-600 dark:text-red-400">{error || 'Failed to load analytics.'}</Card>
-      ) : (
-        <>
-          {/* Key Metric Highlights */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Card className="p-4 sm:p-5">
-              <div className="flex items-center justify-between text-xs text-tdo-secondary dark:text-tdo-dark-secondary mb-1">
-                <span>Completion Rate</span>
-                <Percent className="w-3.5 h-3.5 text-tdo-primary dark:text-white" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-tdo-primary dark:text-white tracking-tight">
-                {data.overall_completion_rate}%
-              </div>
-              <p className="text-[11px] text-tdo-secondary dark:text-tdo-dark-secondary mt-1">
-                {data.completed_tasks} completed of {data.total_tasks}
-              </p>
-            </Card>
+        <Panel title="Done and to do, by day">
+          <DailyChart metrics={data.daily_metrics} days={days} />
+        </Panel>
 
-            <Card className="p-4 sm:p-5">
-              <div className="flex items-center justify-between text-xs text-tdo-secondary dark:text-tdo-dark-secondary mb-1">
-                <span>Consistency Index</span>
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-tdo-primary dark:text-white tracking-tight">
-                {data.streak.consistency_percentage}%
-              </div>
-              <p className="text-[11px] text-tdo-secondary dark:text-tdo-dark-secondary mt-1">
-                Active in {data.streak.total_active_days} recorded days
-              </p>
-            </Card>
-
-            <Card className="p-4 sm:p-5">
-              <div className="flex items-center justify-between text-xs text-tdo-secondary dark:text-tdo-dark-secondary mb-1">
-                <span>Current Streak</span>
-                <Flame className="w-3.5 h-3.5 text-amber-500" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-tdo-primary dark:text-white tracking-tight">
-                {data.streak.current_streak}{' '}
-                <span className="text-xs font-normal text-tdo-secondary dark:text-tdo-dark-secondary">days</span>
-              </div>
-              <p className="text-[11px] text-tdo-secondary dark:text-tdo-dark-secondary mt-1">Ongoing active chain</p>
-            </Card>
-
-            <Card className="p-4 sm:p-5">
-              <div className="flex items-center justify-between text-xs text-tdo-secondary dark:text-tdo-dark-secondary mb-1">
-                <span>Longest Streak</span>
-                <Trophy className="w-3.5 h-3.5 text-tdo-primary dark:text-white" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-tdo-primary dark:text-white tracking-tight">
-                {data.streak.longest_streak}{' '}
-                <span className="text-xs font-normal text-tdo-secondary dark:text-tdo-dark-secondary">days</span>
-              </div>
-              <p className="text-[11px] text-tdo-secondary dark:text-tdo-dark-secondary mt-1">Peak consecutive consistency</p>
-            </Card>
-          </div>
-
-          {/* Daily Activity Bar Chart */}
-          <Card className="p-5 sm:p-6 space-y-4">
-            <div>
-              <h2 className="text-sm font-semibold text-tdo-primary dark:text-white">
-                Daily Completion Distribution (Last {days} Days)
-              </h2>
-              <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-                Shows volume of completed vs. pending tasks per calendar date.
-              </p>
-            </div>
-
-            <div className="h-52 pt-8 pb-3 flex items-end justify-between gap-1 sm:gap-2 border-b border-tdo-border dark:border-tdo-dark-border overflow-x-auto">
-              {(() => {
-                const maxDay = Math.max(
-                  ...data.daily_metrics.map((d) => d.total),
-                  5
-                );
-                return data.daily_metrics.map((day, index) => {
-                const completedHeight = (day.completed / maxDay) * 100;
-                const pendingHeight = (day.pending / maxDay) * 100;
-
-                const dayLabel = day.date.slice(5); // MM-DD
-                const showLabel = days !== 30 || index % 3 === 0;
-
-                return (
-                  <div
-                    key={day.date}
-                    className="flex-1 flex flex-col items-center justify-end h-full min-w-[22px] group relative"
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <Panel title="By category">
+            {categories.length === 0 ? (
+              <p className="text-day-sm text-day-muted">No tasks in this range.</p>
+            ) : (
+              <>
+                <BreakdownList items={visibleCategories} scale={categoryScale} />
+                {categories.length > CATEGORY_LIMIT && (
+                  <Button
+                    variant="ghost"
+                    className="mt-4 -ml-4"
+                    aria-expanded={showAllCategories}
+                    onClick={() => setShowAllCategories((v) => !v)}
                   >
-                    {/* Tooltip */}
-                    <div className="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
-                      <div className="bg-tdo-primary dark:bg-white text-white dark:text-tdo-primary text-[10px] px-2.5 py-1.5 rounded shadow-lg whitespace-nowrap">
-                        <p className="font-semibold">{day.date}</p>
-                        <p>Completed: {day.completed}</p>
-                        <p>Pending: {day.pending}</p>
-                        <p>Rate: {day.completion_rate}%</p>
-                      </div>
-                    </div>
+                    {showAllCategories ? 'Show fewer' : `Show all ${categories.length}`}
+                  </Button>
+                )}
+              </>
+            )}
+          </Panel>
 
-                    {/* Stacked Bar */}
-                    <div className="w-full max-w-[20px] flex-1 min-h-0 flex flex-col justify-end bg-gray-100 dark:bg-neutral-800 rounded-t overflow-hidden">
-                      <div
-                        className="w-full bg-gray-300 dark:bg-neutral-600 transition-all duration-300"
-                        style={{ height: day.pending > 0 ? `max(3px, ${pendingHeight}%)` : '0%' }}
-                      />
-                      <div
-                        className="w-full bg-tdo-primary dark:bg-white transition-all duration-300"
-                        style={{ height: day.completed > 0 ? `max(3px, ${completedHeight}%)` : '0%' }}
-                      />
-                    </div>
-
-                    <span className="text-[9px] text-tdo-secondary dark:text-tdo-dark-secondary mt-2 transform -rotate-45 sm:rotate-0 origin-top-left sm:origin-center">
-                      {showLabel ? dayLabel : ' '}
-                    </span>
-                  </div>
-                );
-                });
-              })()}
-            </div>
-
-            <div className="flex items-center justify-end space-x-4 text-xs text-tdo-secondary dark:text-tdo-dark-secondary pt-2">
-              <div className="flex items-center space-x-1.5">
-                <span className="w-3 h-3 bg-tdo-primary dark:bg-white rounded-sm" />
-                <span>Completed Tasks</span>
-              </div>
-              <div className="flex items-center space-x-1.5">
-                <span className="w-3 h-3 bg-gray-300 dark:bg-neutral-600 rounded-sm" />
-                <span>Pending Tasks</span>
-              </div>
-            </div>
-          </Card>
-
-          {/* Category & Priority Breakdown Grids */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Category Breakdown */}
-            <Card className="p-5 sm:p-6 space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-tdo-primary dark:text-white">Performance by Category</h3>
-                <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-                  Which categories do you complete most reliably?
-                </p>
-              </div>
-
-              {data.category_breakdown.length === 0 ? (
-                <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary py-4 text-center">
-                  No categorized tasks recorded yet.
-                </p>
-              ) : (
-                <div className="space-y-3.5">
-                  {data.category_breakdown.map((cat) => (
-                    <div key={cat.category} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-tdo-primary dark:text-white capitalize">
-                          {cat.category}
-                        </span>
-                        <span className="text-tdo-secondary dark:text-tdo-dark-secondary text-[11px]">
-                          {cat.completed}/{cat.total} ({cat.completion_rate}%)
-                        </span>
-                      </div>
-                      <div className="w-full bg-gray-100 dark:bg-neutral-800 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-tdo-primary dark:bg-white h-full transition-all duration-300"
-                          style={{ width: `${cat.completion_rate}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            {/* Priority Breakdown */}
-            <Card className="p-5 sm:p-6 space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-tdo-primary dark:text-white">Performance by Priority</h3>
-                <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-                  How effectively do you tackle high vs. low priority tasks?
-                </p>
-              </div>
-
-              <div className="space-y-3.5">
-                {data.priority_breakdown.map((prio) => (
-                  <div key={prio.priority} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-tdo-primary dark:text-white capitalize">
-                        {prio.priority} Priority
-                      </span>
-                      <span className="text-tdo-secondary dark:text-tdo-dark-secondary text-[11px]">
-                        {prio.completed}/{prio.total} ({prio.completion_rate}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-gray-100 dark:bg-neutral-800 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-tdo-primary dark:bg-white h-full transition-all duration-300"
-                        style={{ width: `${prio.completion_rate}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </>
-      )}
+          <Panel title="By priority">
+            <BreakdownList items={priorities} scale={priorityScale} />
+          </Panel>
+        </div>
+      </div>
     </div>
   );
 };
