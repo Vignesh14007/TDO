@@ -1,0 +1,38 @@
+# Render Blueprint: deploys TDO backend + frontend in one go.
+# Render dashboard -> New -> Blueprint -> pick this repo.
+# Database: use an external free PostgreSQL (Neon / Aiven). Render's free DB is deleted after 30 days.
+
+services:
+  - type: web
+    name: tdo-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false   # paste your Neon/Aiven connection string
+      - key: BACKEND_CORS_ORIGINS
+        sync: false   # set to your frontend URL, e.g. https://tdo-frontend-xxxx.onrender.com
+
+  - type: web
+    name: tdo-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false   # set to your backend URL + /api/v1, e.g. https://tdo-backend-xxxx.onrender.com/api/v1
