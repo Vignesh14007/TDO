@@ -69,3 +69,23 @@ def test_due_date_before_task_date_returns_422(client, user_a):
 def test_whitespace_only_title_returns_422(client, user_a):
     res = client.post(f"{API}/tasks", json={"title": "   ", "task_date": "2026-12-06"}, headers=user_a)
     assert res.status_code == 422
+
+
+def test_list_default_window(client, user_a):
+    # No dates: every one-off task, recurring tasks only from today to today + 14.
+    from datetime import datetime, timedelta, timezone
+
+    today = datetime.now(timezone.utc).date()
+    headers = {**user_a, "X-Timezone": "UTC"}
+    old = create_task(client, user_a, title="Old one-off", task_date=(today - timedelta(days=30)).isoformat())
+    daily = create_task(
+        client, user_a, title="Daily", task_date=(today - timedelta(days=10)).isoformat(), recurrence="daily"
+    )
+
+    res = client.get(f"{API}/tasks", headers=headers)
+    assert res.status_code == 200
+    items = res.json()
+
+    assert [t["id"] for t in items if not t["is_recurring"]] == [old["id"]]
+    dates = [t["occurrence_date"] for t in items if t["id"] == daily["id"]]
+    assert dates == [(today + timedelta(days=i)).isoformat() for i in range(15)]

@@ -1,6 +1,6 @@
 from typing import List
 from pydantic import BaseModel
-from app.schemas.task import TaskOut
+from app.schemas.task import TaskOccurrenceOut
 
 
 class HistorySummary(BaseModel):
@@ -13,4 +13,4 @@ class HistorySummary(BaseModel):
 
 class HistoryResponse(BaseModel):
     summary: HistorySummary
-    tasks: List[TaskOut]
+    tasks: List[TaskOccurrenceOut]

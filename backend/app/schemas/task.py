@@ -80,3 +80,16 @@ class TaskOut(TaskBase):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TaskOccurrenceOut(TaskOut):
+    """A task on one date, as list views see it.
+
+    For a recurring task, status and completed_at belong to the occurrence
+    (completed when a TaskCompletion exists for occurrence_date). For a
+    non-recurring task, occurrence_date is task_date and everything else is
+    the task's own.
+    """
+
+    occurrence_date: date
+    is_recurring: bool

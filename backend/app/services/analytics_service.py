@@ -1,9 +1,8 @@
 from datetime import date, timedelta
 from typing import List, Dict
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 
-from app.models.task import Task
+from app.services.occurrences import expand_tasks
 from app.schemas.analytics import AnalyticsData, DailyMetric, CategoryMetric, PriorityMetric
 from app.services.streak_service import calculate_user_streaks
 
@@ -12,12 +11,8 @@ def get_analytics_data(db: Session, user_id: int, today: date, days: int = 30) -
     """Compute performance metrics, daily activity, category and priority distribution."""
     start_date = today - timedelta(days=days - 1)
 
-    # Fetch tasks within the window
-    tasks = (
-        db.query(Task)
-        .filter(Task.user_id == user_id, Task.task_date >= start_date, Task.task_date <= today)
-        .all()
-    )
+    # Every occurrence in the window: one-off tasks and each date a recurring task occurs on
+    tasks = expand_tasks(db, user_id, start_date, today)
 
     total_tasks = len(tasks)
     completed_tasks = sum(1 for t in tasks if t.status == "completed")
@@ -32,12 +27,12 @@ def get_analytics_data(db: Session, user_id: int, today: date, days: int = 30) -
         curr += timedelta(days=1)
 
     for t in tasks:
-        if t.task_date in daily_map:
-            daily_map[t.task_date]["total"] += 1
+        if t.occurrence_date in daily_map:
+            daily_map[t.occurrence_date]["total"] += 1
             if t.status == "completed":
-                daily_map[t.task_date]["completed"] += 1
+                daily_map[t.occurrence_date]["completed"] += 1
             elif t.status == "pending":
-                daily_map[t.task_date]["pending"] += 1
+                daily_map[t.occurrence_date]["pending"] += 1
 
     daily_metrics: List[DailyMetric] = []
     for d in sorted(daily_map.keys()):

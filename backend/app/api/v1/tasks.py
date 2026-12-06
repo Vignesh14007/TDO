@@ -1,23 +1,31 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, desc, asc, case
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, get_user_today
 from app.models.user import User
 from app.models.goal import Goal
 from app.models.task import Task
 from app.models.task_completion import TaskCompletion
-from app.schemas.task import TaskCreate, TaskUpdate, TaskOut
+from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskOccurrenceOut
+from app.services.occurrences import MAX_RANGE_DAYS, clamp_range, expand_tasks
 from app.services.recurrence import occurs_on
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[TaskOut])
+# With no dates in the request, recurring tasks show today .. today + this many days.
+DEFAULT_LIST_WINDOW_DAYS = 14
+
+PRIORITY_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+@router.get("", response_model=List[TaskOccurrenceOut])
 def list_tasks(
+    response: Response,
     status_filter: Optional[str] = Query(None, alias="status", pattern="^(pending|completed|cancelled)$"),
     priority: Optional[str] = Query(None, pattern="^(low|medium|high)$"),
     category: Optional[str] = None,
@@ -32,44 +40,59 @@ def list_tasks(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date = Depends(get_user_today),
 ):
-    """Retrieve and filter tasks belonging to the current user."""
-    query = db.query(Task).filter(Task.user_id == current_user.id)
+    """List the current user's task occurrences in a date range.
 
-    if status_filter:
-        query = query.filter(Task.status == status_filter)
-    if priority:
-        query = query.filter(Task.priority == priority)
-    if category:
-        query = query.filter(Task.category.ilike(category))
-    if goal_id:
-        query = query.filter(Task.goal_id == goal_id)
+    Range: `date` (one day), or start_date/end_date. A recurring task appears once
+    per date it occurs on. With no dates, every one-off task is returned (as before
+    recurring tasks existed) and recurring tasks only from today to today + 14 days,
+    so missed past days never pile up as overdue.
+    """
+    no_range = not (task_date or start_date or end_date)
     if task_date:
-        query = query.filter(Task.task_date == task_date)
-    if start_date:
-        query = query.filter(Task.task_date >= start_date)
-    if end_date:
-        query = query.filter(Task.task_date <= end_date)
+        start, end = task_date, task_date
+    elif start_date or end_date:
+        start = start_date or end_date - timedelta(days=MAX_RANGE_DAYS)
+        end = end_date or start_date + timedelta(days=MAX_RANGE_DAYS)
+    else:
+        start = today
+        end = today + timedelta(days=DEFAULT_LIST_WINDOW_DAYS)
+
+    if clamp_range(start, end)[1]:
+        response.headers["X-Range-Clamped"] = "true"
+
+    # Series-level filters, applied before expansion
+    filters = []
+    if priority:
+        filters.append(Task.priority == priority)
+    if category:
+        filters.append(Task.category.ilike(category))
+    if goal_id:
+        filters.append(Task.goal_id == goal_id)
     if search:
         search_term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
-                Task.title.ilike(search_term),
-                Task.description.ilike(search_term),
-            )
-        )
+        filters.append(or_(Task.title.ilike(search_term), Task.description.ilike(search_term)))
 
-    # Sorting
-    order_func = desc if sort_order == "desc" else asc
+    items = expand_tasks(db, current_user.id, start, end, filters, all_one_off=no_range)
+
+    # Status is per occurrence
+    if status_filter:
+        items = [o for o in items if o.status == status_filter]
+
+    # Sorting: stable sorts, tie-breakers first, primary key last
+    descending = sort_order == "desc"
     if sort_by == "priority":
-        priority_rank = case({"high": 3, "medium": 2, "low": 1}, value=Task.priority, else_=0)
-        query = query.order_by(order_func(priority_rank), Task.task_date.asc(), Task.id.asc())
+        items.sort(key=lambda o: (o.occurrence_date, o.id))
+        items.sort(key=lambda o: PRIORITY_RANK.get(o.priority, 0), reverse=descending)
     elif sort_by == "created_at":
-        query = query.order_by(order_func(Task.created_at), Task.id.asc())
+        items.sort(key=lambda o: (o.id, o.occurrence_date))
+        items.sort(key=lambda o: o.created_at, reverse=descending)
     else:
-        query = query.order_by(order_func(Task.task_date), Task.created_at.asc(), Task.id.asc())
+        items.sort(key=lambda o: (o.created_at, o.id))
+        items.sort(key=lambda o: o.occurrence_date, reverse=descending)
 
-    return query.offset(offset).limit(limit).all()
+    return items[offset : offset + limit]
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)

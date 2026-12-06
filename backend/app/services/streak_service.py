@@ -4,18 +4,28 @@ from sqlalchemy import distinct
 from sqlalchemy.orm import Session
 
 from app.models.task import Task
+from app.models.task_completion import TaskCompletion
 from app.schemas.dashboard import StreakSummary
 
 
 def get_user_completed_dates(db: Session, user_id: int) -> Set[date]:
-    """Retrieve all unique calendar dates on which the user completed at least one task."""
-    rows = (
+    """Retrieve all unique calendar dates on which the user completed at least one task.
+
+    One-off tasks count on their task_date; recurring tasks count on each completed occurrence.
+    """
+    one_off = (
         db.query(Task.task_date)
-        .filter(Task.user_id == user_id, Task.status == "completed")
+        .filter(Task.user_id == user_id, Task.recurrence == "none", Task.status == "completed")
         .distinct()
         .all()
     )
-    return {row[0] for row in rows if row[0] is not None}
+    occurrences = (
+        db.query(TaskCompletion.occurrence_date)
+        .filter(TaskCompletion.user_id == user_id)
+        .distinct()
+        .all()
+    )
+    return {row[0] for row in one_off + occurrences if row[0] is not None}
 
 
 def calculate_user_streaks(db: Session, user_id: int, today: date) -> StreakSummary:

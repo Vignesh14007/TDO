@@ -1,6 +1,6 @@
 from typing import List
 from pydantic import BaseModel
-from app.schemas.task import TaskOut
+from app.schemas.task import TaskOccurrenceOut
 from app.schemas.goal import GoalOut
 
 
@@ -21,5 +21,5 @@ class StreakSummary(BaseModel):
 class DashboardData(BaseModel):
     today: TodaySummary
     streak: StreakSummary
-    today_tasks: List[TaskOut]
+    today_tasks: List[TaskOccurrenceOut]
     active_goals: List[GoalOut]
