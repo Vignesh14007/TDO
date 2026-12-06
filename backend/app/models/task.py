@@ -19,9 +19,20 @@ class Task(Base):
     duration = Column(Integer, nullable=True)  # estimated duration in minutes
     status = Column(String(20), default="pending", nullable=False, index=True)  # pending, completed, cancelled
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # Recurrence: the rule is stored once; occurrence dates are computed on read.
+    # For recurring tasks task_date is the series start date.
+    recurrence = Column(String(10), default="none", server_default="none", nullable=False)  # none, daily, weekly
+    recurrence_days = Column(Integer, nullable=True)  # weekly only: Mon=1, Tue=2, Wed=4, ... Sun=64
+    recurrence_end_date = Column(Date, nullable=True)  # last possible occurrence, inclusive
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="tasks")
     goal = relationship("Goal", back_populates="tasks")
+    completions = relationship(
+        "TaskCompletion",
+        back_populates="task",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

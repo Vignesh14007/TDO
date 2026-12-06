@@ -2,13 +2,16 @@ from datetime import date, datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, desc, asc, case
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
 from app.models.user import User
 from app.models.goal import Goal
 from app.models.task import Task
+from app.models.task_completion import TaskCompletion
 from app.schemas.task import TaskCreate, TaskUpdate, TaskOut
+from app.services.recurrence import occurs_on
 
 router = APIRouter()
 
@@ -96,6 +99,9 @@ def create_task(
         category=task_in.category.strip().lower(),
         duration=task_in.duration,
         status="pending",
+        recurrence=task_in.recurrence,
+        recurrence_days=task_in.recurrence_days,
+        recurrence_end_date=task_in.recurrence_end_date,
     )
     db.add(db_task)
     db.commit()
@@ -137,7 +143,7 @@ def update_task(
     # Only fields present in the request are applied; an explicit null clears an optional field
     data = task_in.model_dump(exclude_unset=True)
 
-    for field in ("title", "task_date", "priority", "category", "status"):
+    for field in ("title", "task_date", "priority", "category", "status", "recurrence"):
         if field in data and data[field] is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -162,6 +168,36 @@ def update_task(
             detail="Due date cannot be before the task date.",
         )
 
+    # Validate the recurrence rule against the merged values
+    new_recurrence = data.get("recurrence", task.recurrence)
+    if new_recurrence == "weekly":
+        if data.get("recurrence_days", task.recurrence_days) is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Pick at least one weekday for a weekly task.",
+            )
+    elif "recurrence_days" in data or task.recurrence_days is not None:
+        # Weekdays only mean something for weekly tasks.
+        data["recurrence_days"] = None
+    if new_recurrence == "none":
+        if data.get("recurrence_end_date") is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Only repeating tasks can have an end date.",
+            )
+        if task.recurrence_end_date is not None:
+            # Turning repetition off drops the old end date.
+            data["recurrence_end_date"] = None
+    new_end_date = data.get("recurrence_end_date", task.recurrence_end_date)
+    if new_end_date is not None and new_task_date is not None and new_end_date < new_task_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The repeat end date cannot be before the task date.",
+        )
+    rule_changed = any(
+        f in data for f in ("recurrence", "recurrence_days", "recurrence_end_date", "task_date")
+    )
+
     for field in ("title", "category"):
         if isinstance(data.get(field), str):
             data[field] = data[field].strip()
@@ -178,6 +214,13 @@ def update_task(
             task.completed_at = datetime.now(timezone.utc)
         elif data["status"] in ("pending", "cancelled"):
             task.completed_at = None
+
+    # A changed rule must not leave completions on dates that no longer occur.
+    # A task that no longer repeats keeps none: its own status is the record.
+    if rule_changed:
+        for completion in db.query(TaskCompletion).filter(TaskCompletion.task_id == task.id).all():
+            if task.recurrence == "none" or not occurs_on(task, completion.occurrence_date):
+                db.delete(completion)
 
     db.add(task)
     db.commit()
@@ -203,19 +246,69 @@ def delete_task(
     return None
 
 
-@router.post("/{task_id}/complete", response_model=TaskOut)
-def complete_task(
-    task_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Mark a task as completed with UTC completion timestamp."""
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == current_user.id).first()
+def _get_owned_task(db: Session, task_id: int, user: User) -> Task:
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found.",
         )
+    return task
+
+
+def _require_occurrence(task: Task, occurrence_date: Optional[date]) -> date:
+    """For a recurring task: the date must be given and must be one of its occurrences."""
+    if occurrence_date is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="date is required for recurring tasks",
+        )
+    if not occurs_on(task, occurrence_date):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="This task does not occur on that date.",
+        )
+    return occurrence_date
+
+
+@router.post("/{task_id}/complete", response_model=TaskOut)
+def complete_task(
+    task_id: int,
+    occurrence_date: Optional[date] = Query(None, alias="date"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mark a task as completed with UTC completion timestamp.
+
+    For a recurring task, completes the occurrence on `date` (idempotent);
+    the series itself stays as it is.
+    """
+    task = _get_owned_task(db, task_id, current_user)
+
+    if task.recurrence != "none":
+        day = _require_occurrence(task, occurrence_date)
+        exists = (
+            db.query(TaskCompletion.id)
+            .filter(TaskCompletion.task_id == task.id, TaskCompletion.occurrence_date == day)
+            .first()
+        )
+        if not exists:
+            db.add(
+                TaskCompletion(
+                    task_id=task.id,
+                    user_id=current_user.id,
+                    occurrence_date=day,
+                    completed_at=datetime.now(timezone.utc),
+                )
+            )
+            try:
+                db.commit()
+            except IntegrityError:
+                # A concurrent request completed it first: same end state.
+                db.rollback()
+        db.refresh(task)
+        return task
+
     task.status = "completed"
     task.completed_at = datetime.now(timezone.utc)
     db.add(task)
@@ -227,16 +320,26 @@ def complete_task(
 @router.post("/{task_id}/uncomplete", response_model=TaskOut)
 def uncomplete_task(
     task_id: int,
+    occurrence_date: Optional[date] = Query(None, alias="date"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Revert a task to pending and clear completion timestamp."""
-    task = db.query(Task).filter(Task.id == task_id, Task.user_id == current_user.id).first()
-    if not task:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task not found.",
-        )
+    """Revert a task to pending and clear completion timestamp.
+
+    For a recurring task, un-completes the occurrence on `date` (idempotent);
+    the series itself stays as it is.
+    """
+    task = _get_owned_task(db, task_id, current_user)
+
+    if task.recurrence != "none":
+        day = _require_occurrence(task, occurrence_date)
+        db.query(TaskCompletion).filter(
+            TaskCompletion.task_id == task.id, TaskCompletion.occurrence_date == day
+        ).delete(synchronize_session=False)
+        db.commit()
+        db.refresh(task)
+        return task
+
     task.status = "pending"
     task.completed_at = None
     db.add(task)

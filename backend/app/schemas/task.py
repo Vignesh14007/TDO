@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 
@@ -12,6 +12,11 @@ class TaskBase(BaseModel):
     category: str = Field(default="general", min_length=1, max_length=50)
     duration: Optional[int] = Field(None, ge=1, le=1440)  # in minutes (max 24 hours)
     goal_id: Optional[int] = None
+    recurrence: Literal["none", "daily", "weekly"] = "none"
+    # Weekly only. Weekday bitmask: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64.
+    recurrence_days: Optional[int] = Field(None, ge=1, le=127)
+    # Last possible occurrence, inclusive.
+    recurrence_end_date: Optional[date] = None
 
 
 class TaskCreate(TaskBase):
@@ -28,6 +33,21 @@ class TaskCreate(TaskBase):
             raise ValueError("Due date cannot be before the task date.")
         return self
 
+    @model_validator(mode="after")
+    def recurrence_rule_is_consistent(self) -> "TaskCreate":
+        if self.recurrence == "weekly":
+            if self.recurrence_days is None:
+                raise ValueError("Pick at least one weekday for a weekly task.")
+        else:
+            # Weekdays only mean something for weekly tasks.
+            self.recurrence_days = None
+        if self.recurrence_end_date is not None:
+            if self.recurrence == "none":
+                raise ValueError("Only repeating tasks can have an end date.")
+            if self.recurrence_end_date < self.task_date:
+                raise ValueError("The repeat end date cannot be before the task date.")
+        return self
+
 
 class TaskUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=255)
@@ -39,6 +59,9 @@ class TaskUpdate(BaseModel):
     duration: Optional[int] = Field(None, ge=1, le=1440)
     goal_id: Optional[int] = None
     status: Optional[str] = Field(None, pattern="^(pending|completed|cancelled)$")
+    recurrence: Optional[Literal["none", "daily", "weekly"]] = None
+    recurrence_days: Optional[int] = Field(None, ge=1, le=127)
+    recurrence_end_date: Optional[date] = None
 
     @field_validator("title")
     @classmethod
