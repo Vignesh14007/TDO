@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://tdoapp.onrender.com/sitemap.xml
+Sitemap: https://tdo-app.onrender.com/sitemap.xml
