@@ -53,7 +53,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
         className="shrink-0 -my-2.5 -ml-2.5 w-11 h-11 flex items-center justify-center rounded-full group/check"
       >
         <span
-          className={`w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors ${
+          className={`w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors duration-[180ms] ease-out ${
             done
               ? 'bg-day-sun border-day-sun'
               : 'border-day-muted group-hover/check:border-day-sun group-hover/check:bg-day-sun-soft'

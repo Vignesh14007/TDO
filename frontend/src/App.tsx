@@ -15,7 +15,7 @@ import { ProfilePage } from './pages/ProfilePage';
 const renderPage = (route: Route, navigate: (route: string) => void) => {
   switch (route) {
     case 'today':
-      return <DashboardPage onNavigate={navigate} />;
+      return <DashboardPage />;
     case 'tasks':
       return <TasksPage />;
     case 'calendar':
