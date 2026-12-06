@@ -132,12 +132,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* Header and Quick Action */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-tdo-primary dark:text-white">
-            Today’s Overview
-          </h1>
-          <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-            Focus on what matters today. Keep your momentum going.
-          </p>
+          <h1 className="font-display text-day-2xl font-semibold text-day-ink">Today</h1>
         </div>
         <Button size="sm" onClick={openCreateModal} className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1.5" />

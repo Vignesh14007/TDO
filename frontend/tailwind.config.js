@@ -53,6 +53,10 @@ export default {
         // No monospace in Daylight: legacy font-mono renders as UI sans with tabular figures.
         mono: sans,
       },
+      // Instrument Sans is loaded at 400/500/600 only: `font-bold` uses 600 instead of a faked bold.
+      fontWeight: {
+        bold: '600',
+      },
       // 1.25 type scale. Body is 14px.
       fontSize: {
         'day-xs': ['12px', { lineHeight: '1.5' }],

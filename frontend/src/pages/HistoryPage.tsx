@@ -50,12 +50,7 @@ export const HistoryPage: React.FC = () => {
     <div className="space-y-6 w-full">
       {/* Header */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-tdo-primary dark:text-white">
-          Activity History
-        </h1>
-        <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-          Review your completed track record, focus durations, and consistency log.
-        </p>
+        <h1 className="font-display text-day-2xl font-semibold text-day-ink">History</h1>
       </div>
 
       {/* Filter Tabs */}

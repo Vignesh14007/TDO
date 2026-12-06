@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthPage } from './pages/AuthPage';
-import { Navbar } from './components/layout/Navbar';
-import { Sidebar } from './components/layout/Sidebar';
+import { AppShell } from './components/layout/AppShell';
+import { useHashRoute, type Route } from './components/layout/routes';
 import { DashboardPage } from './pages/DashboardPage';
 import { TasksPage } from './pages/TasksPage';
 import { GoalsPage } from './pages/GoalsPage';
@@ -12,17 +12,38 @@ import { HistoryPage } from './pages/HistoryPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ProfilePage } from './pages/ProfilePage';
 
+const renderPage = (route: Route, navigate: (route: string) => void) => {
+  switch (route) {
+    case 'today':
+      return <DashboardPage onNavigate={navigate} />;
+    case 'tasks':
+      return <TasksPage />;
+    case 'calendar':
+      return <CalendarPage />;
+    case 'goals':
+      return <GoalsPage />;
+    case 'history':
+      return <HistoryPage />;
+    case 'insights':
+      return <AnalyticsPage />;
+    case 'profile':
+      return <ProfilePage />;
+  }
+};
+
 export const AppContent: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [route, navigate] = useHashRoute();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-tdo-bg dark:bg-tdo-dark-bg text-tdo-secondary dark:text-tdo-dark-secondary text-sm">
-        <div className="flex items-center space-x-2">
-          <span className="w-4 h-4 border-2 border-tdo-primary dark:border-white border-t-transparent rounded-full animate-spin" />
-          <span>Loading TDO...</span>
+      <div className="min-h-screen flex items-center justify-center bg-day-ground text-day-muted text-day-sm">
+        <div className="flex items-center gap-2" role="status">
+          <span
+            aria-hidden="true"
+            className="w-4 h-4 border-2 border-day-ink border-t-transparent rounded-full animate-spin"
+          />
+          <span>Loading TDO</span>
         </div>
       </div>
     );
@@ -32,47 +53,10 @@ export const AppContent: React.FC = () => {
     return <AuthPage />;
   }
 
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'dashboard':
-        return <DashboardPage onNavigate={setActiveTab} />;
-      case 'tasks':
-        return <TasksPage />;
-      case 'goals':
-        return <GoalsPage />;
-      case 'calendar':
-        return <CalendarPage />;
-      case 'history':
-        return <HistoryPage />;
-      case 'analytics':
-        return <AnalyticsPage />;
-      case 'profile':
-        return <ProfilePage />;
-      default:
-        return <DashboardPage onNavigate={setActiveTab} />;
-    }
-  };
-
   return (
-    <div className="min-h-screen flex flex-col bg-tdo-surface dark:bg-tdo-dark-bg text-tdo-primary dark:text-tdo-dark-primary transition-colors duration-150">
-      <Navbar
-        onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-      />
-      <div className="flex-1 flex w-full">
-        <Sidebar
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-        />
-        {/* Full fluid main view stretching across the user's screen */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto w-full">
-          <div className="w-full">{renderContent()}</div>
-        </main>
-      </div>
-    </div>
+    <AppShell activeRoute={route} onNavigate={navigate}>
+      {renderPage(route, navigate)}
+    </AppShell>
   );
 };
 

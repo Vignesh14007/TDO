@@ -8,32 +8,55 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
 }
 
+// Keep in sync with the inline script in index.html, which applies the theme before React mounts.
+const STORAGE_KEY = 'tdo_theme';
+const GROUND = { light: '#EDEFF3', dark: '#141A26' } as const;
+
+const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
+
+const readSavedTheme = (): Theme | null => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === 'dark' || saved === 'light' ? saved : null;
+  } catch {
+    return null;
+  }
+};
+
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem('tdo_theme');
-    if (saved === 'dark' || saved === 'light') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  });
+  const [theme, setThemeState] = useState<Theme>(
+    () => readSavedTheme() ?? (darkQuery().matches ? 'dark' : 'light')
+  );
 
+  // Apply the theme to <html> and the browser chrome.
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    localStorage.setItem('tdo_theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[theme]);
   }, [theme]);
 
-  const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
-  };
+  // Until the user picks a theme, follow the system setting live.
+  useEffect(() => {
+    const query = darkQuery();
+    const onChange = (e: MediaQueryListEvent) => {
+      if (readSavedTheme() === null) setThemeState(e.matches ? 'dark' : 'light');
+    };
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
 
+  // Only an explicit choice is persisted.
   const setTheme = (newTheme: Theme) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, newTheme);
+    } catch {
+      // Storage unavailable (private mode): theme still applies for this session.
+    }
     setThemeState(newTheme);
   };
+
+  const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

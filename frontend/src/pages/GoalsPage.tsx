@@ -116,12 +116,7 @@ export const GoalsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-tdo-primary dark:text-white">
-            Goals & Milestones
-          </h1>
-          <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-            Define high-level objectives and measure your overarching progress.
-          </p>
+          <h1 className="font-display text-day-2xl font-semibold text-day-ink">Goals</h1>
         </div>
         <Button size="sm" onClick={handleOpenCreate} className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1.5" />

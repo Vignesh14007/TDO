@@ -58,12 +58,7 @@ export const ProfilePage: React.FC = () => {
     <div className="space-y-6 max-w-4xl">
       {/* Header */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-tdo-primary dark:text-white">
-          User Profile & Preferences
-        </h1>
-        <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-          Manage your personal details, visual theme, and account credentials.
-        </p>
+        <h1 className="font-display text-day-2xl font-semibold text-day-ink">Profile</h1>
       </div>
 
       {/* Account Overview Card */}
