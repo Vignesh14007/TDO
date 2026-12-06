@@ -74,14 +74,16 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-day-ink/40">
+    // !m-0: parents use space-y-*, which would push this fixed overlay down.
+    // Scrim uses the light palette's ink so it darkens in both modes.
+    <div className="fixed inset-0 z-50 !m-0 flex items-center justify-center p-4 bg-[rgb(var(--day-l-ink)/0.45)]">
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-lg bg-day-surface text-day-ink rounded-container border border-day-line shadow-modal overflow-hidden focus:outline-none"
+        className="w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col bg-day-surface text-day-ink rounded-container border border-day-line shadow-modal overflow-hidden focus:outline-none"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-day-line">
           <h3 id={titleId} className="font-display text-day-lg font-semibold text-day-ink">
@@ -97,7 +99,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -4,3 +4,36 @@ export function toLocalISODate(d: Date = new Date()): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+/** "2026-12-08" -> local Date at midnight (new Date("2026-12-08") would be UTC). */
+export function fromLocalISODate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Same date shifted by whole days, as an ISO date string. */
+export function addDaysISO(iso: string, days: number): string {
+  const d = fromLocalISODate(iso);
+  d.setDate(d.getDate() + days);
+  return toLocalISODate(d);
+}
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTH_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** "Mon 8 Dec" */
+export function formatShortDate(iso: string): string {
+  const d = fromLocalISODate(iso);
+  return `${WEEKDAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
+}
+
+/** "Monday 8 December" (pass a separator to get "Monday, 8 December") */
+export function formatLongDate(iso: string, separator = ' '): string {
+  const d = fromLocalISODate(iso);
+  return `${WEEKDAY_LONG[d.getDay()]}${separator}${d.getDate()} ${MONTH_LONG[d.getMonth()]}`;
+}
