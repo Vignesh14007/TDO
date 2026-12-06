@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { goalService, taskService } from '../services/api';
-import { Goal, GoalStatus, GoalUpdatePayload, Task } from '../types';
+import { Goal, GoalStatus, GoalUpdatePayload, TaskOccurrence, TaskSeries } from '../types';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Modal } from '../components/common/Modal';
@@ -134,9 +134,23 @@ const ProgressPopover: React.FC<ProgressPopoverProps> = ({ goal, onSave, onClose
 
 /* ---------- Goal row ---------- */
 
+interface LinkedCounts {
+  done: number;
+  total: number;
+  repeating: number;
+}
+
+/** "3 of 5 tasks done, 1 repeating"; "2 repeating tasks" when there are no one-off tasks. */
+const linkedLabel = ({ done, total, repeating }: LinkedCounts): string => {
+  if (total === 0) return `${repeating} repeating ${repeating === 1 ? 'task' : 'tasks'}`;
+  const base = `${done} of ${total} ${total === 1 ? 'task' : 'tasks'} done`;
+  return repeating > 0 ? `${base}, ${repeating} repeating` : base;
+};
+
 interface GoalRowProps {
   goal: Goal;
-  linked?: { done: number; total: number };
+  /** One-off tasks done of total, plus repeating tasks counted once each. */
+  linked?: LinkedCounts;
   today: string;
   editingProgress: boolean;
   onOpenProgress: () => void;
@@ -245,11 +259,7 @@ const GoalRow: React.FC<GoalRowProps> = ({
 
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-day-sm text-day-muted">
         <span>{dateRange(goal)}</span>
-        {linked && linked.total > 0 && (
-          <span>
-            {linked.done} of {linked.total} {linked.total === 1 ? 'task' : 'tasks'} done
-          </span>
-        )}
+        {linked && (linked.total > 0 || linked.repeating > 0) && <span>{linkedLabel(linked)}</span>}
         {overdueDays > 0 && (
           <span className="text-day-danger">
             {overdueDays === 1 ? 'Ended yesterday' : `Ended ${overdueDays} days ago`}
@@ -268,7 +278,8 @@ const GoalRow: React.FC<GoalRowProps> = ({
 
 export const GoalsPage: React.FC = () => {
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<TaskOccurrence[]>([]);
+  const [series, setSeries] = useState<TaskSeries[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('active');
@@ -307,12 +318,16 @@ export const GoalsPage: React.FC = () => {
   };
 
   // Linked-task counts, best effort: a failure here just hides them.
+  // One-off tasks come from the list; repeating tasks from /tasks/series, once each
+  // (the list holds a repeating task once per upcoming day).
   const fetchTasks = async () => {
     try {
-      const res = await taskService.list({ limit: 500 });
-      setTasks(res.data);
+      const [res, seriesRes] = await Promise.all([taskService.list({ limit: 500 }), taskService.series()]);
+      setTasks(res.data.filter((t) => !t.is_recurring));
+      setSeries(seriesRes.data);
     } catch {
       setTasks([]);
+      setSeries([]);
     }
   };
 
@@ -330,16 +345,23 @@ export const GoalsPage: React.FC = () => {
   }, [goals]);
 
   const linkedByGoal = useMemo(() => {
-    const map = new Map<number, { done: number; total: number }>();
+    const map = new Map<number, LinkedCounts>();
+    const entry = (goalId: number) => map.get(goalId) ?? { done: 0, total: 0, repeating: 0 };
     tasks.forEach((t) => {
       if (t.goal_id == null) return;
-      const entry = map.get(t.goal_id) ?? { done: 0, total: 0 };
-      entry.total += 1;
-      if (t.status === 'completed') entry.done += 1;
-      map.set(t.goal_id, entry);
+      const e = entry(t.goal_id);
+      e.total += 1;
+      if (t.status === 'completed') e.done += 1;
+      map.set(t.goal_id, e);
+    });
+    series.forEach((s) => {
+      if (s.goal_id == null) return;
+      const e = entry(s.goal_id);
+      e.repeating += 1;
+      map.set(s.goal_id, e);
     });
     return map;
-  }, [tasks]);
+  }, [tasks, series]);
 
   const visibleGoals = filter === 'all' ? goals : goals.filter((g) => g.status === filter);
 

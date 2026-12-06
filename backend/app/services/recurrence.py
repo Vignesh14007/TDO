@@ -4,7 +4,7 @@ Works on anything with task_date, recurrence, recurrence_days and
 recurrence_end_date attributes (a Task row or a schema object).
 """
 from datetime import date, timedelta
-from typing import List
+from typing import List, Optional
 
 # Weekday bitmask used by recurrence_days: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64.
 WEEKDAY_BITS = tuple(1 << i for i in range(7))  # index = date.weekday()
@@ -31,6 +31,22 @@ def occurs_on(task, d: date) -> bool:
         days = getattr(task, "recurrence_days", None) or 0
         return bool(days & WEEKDAY_BITS[d.weekday()])
     return False
+
+
+def next_occurrence(task, start: date) -> Optional[date]:
+    """First occurrence on or after start, or None when there is none left."""
+    first = max(start, task.task_date)
+    end = getattr(task, "recurrence_end_date", None)
+    if end is not None and first > end:
+        return None
+    # Any weekday pattern repeats within 7 days.
+    for i in range(7):
+        d = first + timedelta(days=i)
+        if end is not None and d > end:
+            return None
+        if occurs_on(task, d):
+            return d
+    return None
 
 
 def occurrences_between(task, start: date, end: date) -> List[date]:

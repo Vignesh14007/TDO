@@ -6,6 +6,7 @@ import {
   Task,
   TaskCreatePayload,
   TaskOccurrence,
+  TaskSeries,
   DashboardData,
   StreakSummary,
   HistoryResponse,
@@ -85,6 +86,9 @@ export const taskService = {
     limit?: number;
     offset?: number;
   }) => api.get<TaskOccurrence[]>('/tasks', { params }),
+  /** Every repeating task, whatever its dates. */
+  series: (params?: { search?: string; priority?: string; category?: string; goal_id?: number }) =>
+    api.get<TaskSeries[]>('/tasks/series', { params }),
   get: (id: number) => api.get<Task>(`/tasks/${id}`),
   create: (data: TaskCreatePayload) => api.post<Task>('/tasks', data),
   update: (id: number, data: TaskUpdatePayload) => api.put<Task>(`/tasks/${id}`, data),

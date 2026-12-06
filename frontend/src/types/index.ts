@@ -67,6 +67,12 @@ export interface TaskOccurrence extends Task {
   is_recurring: boolean;
 }
 
+/** A repeating task as a whole (GET /tasks/series). */
+export interface TaskSeries extends Task {
+  /** First day on or after today; null when it has ended or is cancelled. */
+  next_occurrence: string | null;
+}
+
 export interface TaskCreatePayload {
   title: string;
   description?: string | null;

@@ -93,3 +93,9 @@ class TaskOccurrenceOut(TaskOut):
 
     occurrence_date: date
     is_recurring: bool
+
+
+class TaskSeriesOut(TaskOut):
+    """A repeating task as a whole, with the first day it occurs on or after today."""
+
+    next_occurrence: Optional[date] = None

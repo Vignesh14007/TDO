@@ -1,21 +1,23 @@
 import React from 'react';
 import { Check, Pencil, Repeat, Trash2 } from 'lucide-react';
-import { TaskOccurrence } from '../../types';
+import { Task } from '../../types';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatShortDate } from '../../utils/date';
 import { describeRecurrence } from '../../utils/recurrence';
 
-interface TaskRowProps {
-  task: TaskOccurrence;
+interface TaskRowProps<T extends Task> {
+  task: T;
   /** Ticks this day's occurrence. Not used in series mode. */
-  onToggle?: (task: TaskOccurrence) => void;
-  onEdit?: (task: TaskOccurrence) => void;
-  onDelete?: (task: TaskOccurrence) => void;
+  onToggle?: (task: T) => void;
+  onEdit?: (task: T) => void;
+  onDelete?: (task: T) => void;
   /**
    * Series mode (Tasks page, Repeating group): the repeating task as a whole, with no checkbox
-   * and its next day in the meta line, e.g. "Next: Tue 8 Dec".
+   * and where it stands in the meta line: "Next: Tue 8 Dec", "Starts Mon 4 Jan", "Ended 31 Dec".
    */
-  nextLabel?: string;
+  scheduleLabel?: string;
+  /** Series mode: the task no longer repeats; its title is muted. */
+  ended?: boolean;
 }
 
 // Priority by length and tone: high = full height ink, medium = half ink, low = half muted.
@@ -32,8 +34,8 @@ const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 
  * One task in a ruled list. Render inside a <ul className="divide-y divide-day-line">.
  * Shared by Today, Tasks, Calendar and History. Key it with occurrenceKey().
  */
-export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDelete, nextLabel }) => {
-  const isSeries = nextLabel !== undefined;
+export function TaskRow<T extends Task>({ task, onToggle, onEdit, onDelete, scheduleLabel, ended }: TaskRowProps<T>) {
+  const isSeries = scheduleLabel !== undefined;
   const repeating = task.recurrence !== 'none';
   const done = !isSeries && task.status === 'completed';
   const cancelled = task.status === 'cancelled';
@@ -42,7 +44,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
 
   const meta: string[] = [];
   if (repeating) meta.push(describeRecurrence(task));
-  if (isSeries) meta.push(`Next: ${nextLabel}`);
+  if (scheduleLabel) meta.push(scheduleLabel);
   if (task.category) meta.push(capitalize(task.category));
   if (task.duration) meta.push(`${task.duration} min`);
   if (showDue && task.due_date) meta.push(`due ${formatShortDate(task.due_date)}`);
@@ -82,7 +84,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
       <div className="min-w-0 flex-1">
         <p
           className={`text-day-md line-clamp-2 break-words ${
-            done ? 'text-day-muted line-through' : cancelled ? 'text-day-muted' : 'text-day-ink'
+            done ? 'text-day-muted line-through' : cancelled || ended ? 'text-day-muted' : 'text-day-ink'
           }`}
         >
           {task.title}
@@ -133,4 +135,4 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
       )}
     </li>
   );
-};
+}

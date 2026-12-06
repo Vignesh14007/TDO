@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { taskService } from '../services/api';
-import { TaskOccurrence } from '../types';
+import { Task, TaskOccurrence, TaskSeries } from '../types';
 import { Button } from '../components/common/Button';
 import { Select } from '../components/common/Select';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { Modal } from '../components/common/Modal';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
-import { formatShortDate, relativeDayLabel, toLocalISODate } from '../utils/date';
+import { formatDayMonth, formatShortDate, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
 
@@ -23,33 +23,50 @@ const STATUS_OPTIONS: SegmentOption<StatusFilter>[] = [
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-interface TaskGroup {
-  key: string;
+type TaskGroup =
+  | { kind: 'days'; key: string; label: string; overdue?: boolean; tasks: TaskOccurrence[] }
+  /** One row per repeating task, no checkbox: days are ticked on Today and Calendar. */
+  | { kind: 'repeating'; key: string; label: string; series: TaskSeries[] };
+
+interface SeriesSchedule {
+  /** "Next: Today", "Next: Tue 8 Dec", "Starts Mon 4 Jan", "Ended 31 Dec", or "" (cancelled). */
   label: string;
-  overdue?: boolean;
-  /** The Repeating group: one row per repeating task, no checkbox. */
-  series?: boolean;
-  tasks: TaskOccurrence[];
+  ended: boolean;
 }
 
-/** "Today", else "Tue 8 Dec". */
-const nextDayLabel = (iso: string, today: string) => (iso === today ? 'Today' : formatShortDate(iso));
+/** Where a repeating task stands relative to today. */
+function seriesSchedule(s: TaskSeries, today: string): SeriesSchedule {
+  if (s.next_occurrence) {
+    if (s.task_date > today) return { label: `Starts ${formatShortDate(s.task_date)}`, ended: false };
+    const next = s.next_occurrence === today ? 'Today' : formatShortDate(s.next_occurrence);
+    return { label: `Next: ${next}`, ended: false };
+  }
+  if (s.recurrence_end_date && s.recurrence_end_date < today) {
+    return { label: `Ended ${formatDayMonth(s.recurrence_end_date)}`, ended: true };
+  }
+  // Cancelled: the row shows its Cancelled badge.
+  return { label: '', ended: true };
+}
+
+/** Upcoming first (soonest next day, then title); ended and cancelled at the bottom. */
+const sortSeries = (series: TaskSeries[]) =>
+  [...series].sort((a, b) => {
+    if (!a.next_occurrence || !b.next_occurrence) {
+      return Number(!a.next_occurrence) - Number(!b.next_occurrence) || a.title.localeCompare(b.title);
+    }
+    return a.next_occurrence.localeCompare(b.next_occurrence) || a.title.localeCompare(b.title);
+  });
 
 /**
- * Overdue (one-off, pending, before today) first; then Repeating (each repeating task once,
- * by its next day); then today and upcoming days in order; then past days, newest first.
- * Repeating tasks never land in the date groups or in Overdue: they're ticked per day on Today and Calendar.
+ * Overdue (one-off, pending, before today) first; then Repeating (each repeating task once);
+ * then today and upcoming days in order; then past days, newest first.
+ * Repeating tasks' days never land in the date groups or in Overdue.
  */
-function groupTasks(tasks: TaskOccurrence[], today: string, status: StatusFilter): TaskGroup[] {
+function groupTasks(tasks: TaskOccurrence[], series: TaskSeries[], today: string, status: StatusFilter): TaskGroup[] {
   const overdue: TaskOccurrence[] = [];
-  const seriesNext = new Map<number, TaskOccurrence>(); // id -> its earliest upcoming occurrence
   const byDate = new Map<string, TaskOccurrence[]>();
   for (const t of tasks) {
-    if (t.is_recurring) {
-      const seen = seriesNext.get(t.id);
-      if (t.occurrence_date >= today && (!seen || t.occurrence_date < seen.occurrence_date)) seriesNext.set(t.id, t);
-      continue;
-    }
+    if (t.is_recurring) continue;
     // The status filter applies to one-off tasks only.
     if (status && t.status !== status) continue;
     if (t.status === 'pending' && t.occurrence_date < today) {
@@ -68,16 +85,13 @@ function groupTasks(tasks: TaskOccurrence[], today: string, status: StatusFilter
   const groups: TaskGroup[] = [];
   if (overdue.length > 0) {
     overdue.sort((a, b) => a.occurrence_date.localeCompare(b.occurrence_date));
-    groups.push({ key: 'overdue', label: 'Overdue', overdue: true, tasks: overdue });
+    groups.push({ kind: 'days', key: 'overdue', label: 'Overdue', overdue: true, tasks: overdue });
   }
-  if (seriesNext.size > 0) {
-    const series = Array.from(seriesNext.values()).sort(
-      (a, b) => a.occurrence_date.localeCompare(b.occurrence_date) || a.title.localeCompare(b.title)
-    );
-    groups.push({ key: 'repeating', label: 'Repeating', series: true, tasks: series });
+  if (series.length > 0) {
+    groups.push({ kind: 'repeating', key: 'repeating', label: 'Repeating', series: sortSeries(series) });
   }
   for (const d of [...upcoming, ...past]) {
-    groups.push({ key: d, label: relativeDayLabel(d, today), tasks: byDate.get(d)! });
+    groups.push({ kind: 'days', key: d, label: relativeDayLabel(d, today), tasks: byDate.get(d)! });
   }
   return groups;
 }
@@ -90,6 +104,7 @@ const ErrorBanner: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 export const TasksPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskOccurrence[]>([]);
+  const [series, setSeries] = useState<TaskSeries[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,25 +120,27 @@ export const TasksPage: React.FC = () => {
 
   // Create / edit
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<TaskOccurrence | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
   // Delete confirmation for repeating tasks
-  const [deletingTask, setDeletingTask] = useState<TaskOccurrence | null>(null);
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const fetchTasks = async () => {
     try {
       setLoading(true);
       // Status is filtered here, not on the server: it doesn't apply to the Repeating group.
-      const res = await taskService.list({
+      const filters = {
         search: searchTerm || undefined,
         priority: priorityFilter || undefined,
         category: categoryFilter || undefined,
-      });
+      };
+      const [res, seriesRes] = await Promise.all([taskService.list(filters), taskService.series(filters)]);
       setTasks(res.data);
+      setSeries(seriesRes.data);
       setKnownCategories((prev) => {
         const next = new Set(prev);
-        res.data.forEach((t) => t.category && next.add(t.category.toLowerCase()));
+        [...res.data, ...seriesRes.data].forEach((t) => t.category && next.add(t.category.toLowerCase()));
         return next.size === prev.length ? prev : Array.from(next).sort();
       });
       setError(null);
@@ -143,7 +160,10 @@ export const TasksPage: React.FC = () => {
   }, [searchTerm, priorityFilter, categoryFilter]);
 
   const today = toLocalISODate(new Date());
-  const groups = useMemo(() => groupTasks(tasks, today, statusFilter), [tasks, today, statusFilter]);
+  const groups = useMemo(
+    () => groupTasks(tasks, series, today, statusFilter),
+    [tasks, series, today, statusFilter]
+  );
 
   const clearFilters = () => {
     setSearchTerm('');
@@ -157,7 +177,7 @@ export const TasksPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (task: TaskOccurrence) => {
+  const handleOpenEdit = (task: Task) => {
     setEditingTask(task);
     setIsModalOpen(true);
   };
@@ -175,7 +195,7 @@ export const TasksPage: React.FC = () => {
     }
   };
 
-  const handleDeleteTask = async (task: TaskOccurrence) => {
+  const handleDeleteTask = async (task: Task) => {
     if (task.recurrence !== 'none') {
       setDeletingTask(task);
       return;
@@ -311,11 +331,11 @@ export const TasksPage: React.FC = () => {
                 <h2
                   id={headingId}
                   className={`font-display text-day-md font-semibold mb-2 px-1 flex items-baseline gap-2 ${
-                    group.overdue ? 'text-day-danger' : 'text-day-ink'
+                    group.kind === 'days' && group.overdue ? 'text-day-danger' : 'text-day-ink'
                   }`}
                 >
                   {group.label}
-                  {group.overdue && (
+                  {group.kind === 'days' && group.overdue && (
                     <span className="font-sans text-day-sm font-medium">
                       {group.tasks.length}
                       <span className="sr-only"> tasks</span>
@@ -323,25 +343,29 @@ export const TasksPage: React.FC = () => {
                   )}
                 </h2>
                 <ul className="bg-day-surface border border-day-line rounded-container overflow-hidden divide-y divide-day-line">
-                  {group.tasks.map((task) =>
-                    group.series ? (
-                      <TaskRow
-                        key={task.id}
-                        task={task}
-                        nextLabel={nextDayLabel(task.occurrence_date, today)}
-                        onEdit={handleOpenEdit}
-                        onDelete={handleDeleteTask}
-                      />
-                    ) : (
-                      <TaskRow
-                        key={occurrenceKey(task)}
-                        task={task}
-                        onToggle={handleToggleTask}
-                        onEdit={handleOpenEdit}
-                        onDelete={handleDeleteTask}
-                      />
-                    )
-                  )}
+                  {group.kind === 'repeating'
+                    ? group.series.map((s) => {
+                        const schedule = seriesSchedule(s, today);
+                        return (
+                          <TaskRow
+                            key={s.id}
+                            task={s}
+                            scheduleLabel={schedule.label}
+                            ended={schedule.ended}
+                            onEdit={handleOpenEdit}
+                            onDelete={handleDeleteTask}
+                          />
+                        );
+                      })
+                    : group.tasks.map((task) => (
+                        <TaskRow
+                          key={occurrenceKey(task)}
+                          task={task}
+                          onToggle={handleToggleTask}
+                          onEdit={handleOpenEdit}
+                          onDelete={handleDeleteTask}
+                        />
+                      ))}
                 </ul>
               </section>
             );

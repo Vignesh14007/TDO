@@ -25,6 +25,7 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 |---|---|
 | **Authentication** | Account-based access; users can only read and modify their own tasks and goals |
 | **Tasks** | Create, edit, complete, and reopen tasks |
+| **Recurring tasks** | Recurring tasks (daily, or weekly on chosen days, with an optional end date); each day is completed on its own |
 | **Goals** | Create goals and link tasks to them |
 | **Analytics** | Completion progress over time with readable date labels (e.g. `Oct 8`) and safe handling of empty or zero-progress states |
 | **Streaks** | Completion streaks calculated from task completion records |
@@ -49,6 +50,13 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 | Database | PostgreSQL (hosted on Neon, serverless PostgreSQL) |
 | Migrations | Alembic |
 | Deployment | Render |
+
+### How recurring tasks work
+
+- The repeat rule (`recurrence`, `recurrence_days`, `recurrence_end_date`) is stored once on the task; its `task_date` is the day it starts.
+- The days it occurs on are calculated when tasks are read, so list endpoints return one item per day.
+- Completing a day stores a row in `task_completions` for that date; the task itself is not marked done.
+- Streaks and insights count each day of a recurring task as its own task.
 
 ## Architecture
 
@@ -151,11 +159,16 @@ With the backend running, interactive docs are available at:
 - Swagger UI: http://127.0.0.1:8000/api/v1/docs
 - ReDoc: http://127.0.0.1:8000/api/v1/redoc
 
+Task endpoints for recurring tasks:
+
+- `GET /api/v1/tasks/series` lists every recurring task once, whatever its dates, with `next_occurrence` (the first day on or after today, or `null` once it has ended or is cancelled). Supports `search`, `priority`, `category` and `goal_id`.
+- `POST /api/v1/tasks/{id}/complete?date=YYYY-MM-DD` and `POST /api/v1/tasks/{id}/uncomplete?date=YYYY-MM-DD` complete or reopen one day of a recurring task. `date` is required for recurring tasks and ignored for one-off tasks.
+
 ## Testing
 
 [![CI](https://github.com/Vignesh14007/TDO/actions/workflows/ci.yml/badge.svg)](https://github.com/Vignesh14007/TDO/actions/workflows/ci.yml)
 
-The backend has a pytest suite (37 tests) covering authentication, per-user ownership, tasks, goals, profile changes, streaks and timezone handling. Tests use an in-memory SQLite database, so no PostgreSQL is needed.
+The backend has a pytest suite (61 tests) covering authentication, per-user ownership, tasks, recurring tasks, goals, profile changes, streaks and timezone handling. Tests use an in-memory SQLite database, so no PostgreSQL is needed.
 
 ```bash
 cd backend

@@ -10,9 +10,9 @@ from app.models.user import User
 from app.models.goal import Goal
 from app.models.task import Task
 from app.models.task_completion import TaskCompletion
-from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskOccurrenceOut
+from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskOccurrenceOut, TaskSeriesOut
 from app.services.occurrences import MAX_RANGE_DAYS, clamp_range, expand_tasks
-from app.services.recurrence import occurs_on
+from app.services.recurrence import next_occurrence, occurs_on
 
 router = APIRouter()
 
@@ -130,6 +130,41 @@ def create_task(
     db.commit()
     db.refresh(db_task)
     return db_task
+
+
+@router.get("/series", response_model=List[TaskSeriesOut])
+def list_series(
+    priority: Optional[str] = Query(None, pattern="^(low|medium|high)$"),
+    category: Optional[str] = None,
+    goal_id: Optional[int] = None,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_user_today),
+):
+    """Every repeating task of the current user, whatever its dates, with its next day.
+
+    next_occurrence is the first day on or after today; null when the series has
+    ended or is cancelled. Declared before /{task_id} so "series" isn't read as an id.
+    """
+    query = db.query(Task).filter(Task.user_id == current_user.id, Task.recurrence != "none")
+    if priority:
+        query = query.filter(Task.priority == priority)
+    if category:
+        query = query.filter(Task.category.ilike(category))
+    if goal_id:
+        query = query.filter(Task.goal_id == goal_id)
+    if search:
+        search_term = f"%{search.strip()}%"
+        query = query.filter(or_(Task.title.ilike(search_term), Task.description.ilike(search_term)))
+
+    return [
+        TaskSeriesOut(
+            **TaskOut.model_validate(t).model_dump(),
+            next_occurrence=None if t.status == "cancelled" else next_occurrence(t, today),
+        )
+        for t in query.order_by(Task.created_at.asc(), Task.id.asc()).all()
+    ]
 
 
 @router.get("/{task_id}", response_model=TaskOut)
