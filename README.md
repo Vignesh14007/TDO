@@ -2,14 +2,13 @@
 
 A full-stack productivity web app to plan tasks, organize work around goals, and track progress with analytics and streaks.
 
-**Live demo:** https://tdoapp.onrender.com
-**API:** https://tdo-rt2t.onrender.com/docs
+**Live demo:** https://tdo-app.onrender.com
+**API:** https://tdoapp-api.onrender.com/api/v1/docs
 
 > The app is hosted on Render's free tier, so the first request after inactivity may take 30–60 seconds to wake up.
 
 ![React](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript-61DAFB)
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688)
-![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
 ![Render](https://img.shields.io/badge/Deployed%20on-Render-46E3B7)
 
 ## Highlights
