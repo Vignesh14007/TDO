@@ -1,11 +1,16 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark';
+/** What the user chose; 'system' follows the OS. */
+export type ThemePreference = Theme | 'system';
 
 interface ThemeContextType {
+  /** The theme in effect right now. */
   theme: Theme;
+  preference: ThemePreference;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  setPreference: (preference: ThemePreference) => void;
 }
 
 // Keep in sync with the inline script in index.html, which applies the theme before React mounts.
@@ -29,6 +34,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [theme, setThemeState] = useState<Theme>(
     () => readSavedTheme() ?? (darkQuery().matches ? 'dark' : 'light')
   );
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => readSavedTheme() ?? 'system');
 
   // Apply the theme to <html> and the browser chrome.
   useEffect(() => {
@@ -54,12 +60,28 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Storage unavailable (private mode): theme still applies for this session.
     }
     setThemeState(newTheme);
+    setPreferenceState(newTheme);
+  };
+
+  // 'system' forgets the saved choice, so the listener above follows the OS again.
+  const setPreference = (next: ThemePreference) => {
+    if (next !== 'system') {
+      setTheme(next);
+      return;
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Storage unavailable: nothing saved to forget.
+    }
+    setPreferenceState('system');
+    setThemeState(darkQuery().matches ? 'dark' : 'light');
   };
 
   const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, preference, toggleTheme, setTheme, setPreference }}>
       {children}
     </ThemeContext.Provider>
   );

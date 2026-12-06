@@ -82,7 +82,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
               <span>{m}</span>
             </React.Fragment>
           ))}
-          {cancelled && <StatusBadge type="status" value="cancelled" />}
+          {cancelled && <StatusBadge value="cancelled" />}
         </div>
       </div>
 

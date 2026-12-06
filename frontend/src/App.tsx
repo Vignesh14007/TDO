@@ -12,7 +12,7 @@ import { HistoryPage } from './pages/HistoryPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ProfilePage } from './pages/ProfilePage';
 
-const renderPage = (route: Route, navigate: (route: string) => void) => {
+const renderPage = (route: Route) => {
   switch (route) {
     case 'today':
       return <DashboardPage />;
@@ -37,14 +37,14 @@ export const AppContent: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-day-ground text-day-muted text-day-sm">
-        <div className="flex items-center gap-2" role="status">
-          <span
-            aria-hidden="true"
-            className="w-4 h-4 border-2 border-day-ink border-t-transparent rounded-full animate-spin"
-          />
-          <span>Loading TDO</span>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-day-ground" role="status" aria-label="Loading TDO">
+        {/* 1s opacity pulse; static with reduced motion */}
+        <span
+          aria-hidden="true"
+          className="font-display text-day-3xl font-semibold text-day-ink motion-safe:animate-[pulse_1s_ease-in-out_infinite]"
+        >
+          TDO
+        </span>
       </div>
     );
   }
@@ -55,7 +55,7 @@ export const AppContent: React.FC = () => {
 
   return (
     <AppShell activeRoute={route} onNavigate={navigate}>
-      {renderPage(route, navigate)}
+      {renderPage(route)}
     </AppShell>
   );
 };

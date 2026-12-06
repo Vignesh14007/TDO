@@ -179,7 +179,7 @@ const GoalRow: React.FC<GoalRowProps> = ({
 
         <div className="shrink-0 flex items-center gap-1">
           {completed ? (
-            <StatusBadge type="status" value="completed" />
+            <StatusBadge value="completed" />
           ) : (
             <div className="relative">
               <button

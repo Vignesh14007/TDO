@@ -28,30 +28,10 @@ export default {
           danger: token('day-danger'),
           focus: token('day-focus'),
         },
-        // Legacy aliases. `tdo-*` were light-mode values and `tdo-dark-*` dark-mode
-        // values (pages pair them as `x dark:x-dark`), so each points at the fixed
-        // palette of its mode. Remove once every page uses `day-*`.
-        tdo: {
-          bg: token('day-l-ground'),
-          surface: token('day-l-raised'),
-          border: token('day-l-line'),
-          secondary: token('day-l-muted'),
-          primary: token('day-l-ink'),
-          dark: {
-            bg: token('day-d-ground'),
-            surface: token('day-d-surface'),
-            card: token('day-d-raised'),
-            border: token('day-d-line'),
-            secondary: token('day-d-muted'),
-            primary: token('day-d-ink'),
-          },
-        },
       },
       fontFamily: {
         sans,
         display,
-        // No monospace in Daylight: legacy font-mono renders as UI sans with tabular figures.
-        mono: sans,
       },
       // Instrument Sans is loaded at 400/500/600 only: `font-bold` uses 600 instead of a faked bold.
       fontWeight: {

@@ -8,8 +8,8 @@
  * (e.g. bg-day-ink/40). Use them through the `day-*` Tailwind colors.
  *
  * Two fixed palettes (--day-l-*, --day-d-*) back the switching tokens
- * (--day-*). The legacy `tdo-*` / `tdo-dark-*` classes point at the fixed
- * palettes so un-migrated pages keep their light/dark pairing intact.
+ * (--day-*). A few spots read a fixed value on purpose, e.g. light ink on
+ * the sun (legible in both modes) and the modal scrim (darkens in both modes).
  */
 :root {
   /* Light palette */
@@ -94,8 +94,7 @@
   }
 
   /* Numbers line up in stats and tables */
-  table,
-  .font-mono {
+  table {
     font-variant-numeric: tabular-nums;
   }
 

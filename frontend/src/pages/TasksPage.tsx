@@ -8,7 +8,7 @@ import { Select } from '../components/common/Select';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { Modal } from '../components/common/Modal';
 import { TaskRow } from '../components/tasks/TaskRow';
-import { addDaysISO, formatShortDate, toLocalISODate } from '../utils/date';
+import { relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 
 type StatusFilter = '' | 'pending' | 'completed' | 'cancelled';
@@ -53,24 +53,13 @@ function groupTasks(tasks: Task[], today: string): TaskGroup[] {
   const upcoming = dates.filter((d) => d >= today).sort();
   const past = dates.filter((d) => d < today).sort().reverse();
 
-  const tomorrow = addDaysISO(today, 1);
-  const yesterday = addDaysISO(today, -1);
-  const thisYear = today.slice(0, 4);
-  const label = (d: string) => {
-    if (d === today) return 'Today';
-    if (d === tomorrow) return 'Tomorrow';
-    if (d === yesterday) return 'Yesterday';
-    const short = formatShortDate(d);
-    return d.startsWith(thisYear) ? short : `${short} ${d.slice(0, 4)}`;
-  };
-
   const groups: TaskGroup[] = [];
   if (overdue.length > 0) {
     overdue.sort((a, b) => a.task_date.localeCompare(b.task_date));
     groups.push({ key: 'overdue', label: 'Overdue', overdue: true, tasks: overdue });
   }
   for (const d of [...upcoming, ...past]) {
-    groups.push({ key: d, label: label(d), tasks: byDate.get(d)! });
+    groups.push({ key: d, label: relativeDayLabel(d, today), tasks: byDate.get(d)! });
   }
   return groups;
 }

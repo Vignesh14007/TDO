@@ -17,6 +17,8 @@ const END_X = CX + RX;
 interface DayArcProps {
   done: number;
   total: number;
+  /** Sample counts on a marketing surface (sign-in): screen readers hear it as an example. */
+  demo?: boolean;
 }
 
 /** Point on the arc at fraction f (0 = left end, 1 = right end). */
@@ -47,7 +49,7 @@ const useMinuteClock = () => {
   return now;
 };
 
-export const DayArc: React.FC<DayArcProps> = ({ done, total }) => {
+export const DayArc: React.FC<DayArcProps> = ({ done, total, demo = false }) => {
   const now = useMinuteClock();
 
   const startMin = DAY_START_HOUR * 60;
@@ -67,9 +69,10 @@ export const DayArc: React.FC<DayArcProps> = ({ done, total }) => {
 
   const tasksText = total === 0 ? 'No tasks planned yet' : `${done} of ${total} tasks done`;
   const headline = beforeStart ? `Your day starts at ${DAY_START_HOUR}:00` : `${leftShort} left`;
-  const ariaLabel = beforeStart
+  const liveLabel = beforeStart
     ? `Your day starts at ${DAY_START_HOUR}:00, ${tasksText.toLowerCase()}`
     : `${leftLong} left today, ${tasksText.toLowerCase()}`;
+  const ariaLabel = demo ? `Example: ${liveLabel}` : liveLabel;
 
   const fullPath = `M ${START_X} ${HORIZON_Y} A ${RX} ${RY} 0 0 1 ${END_X} ${HORIZON_Y}`;
   const passedPath = `M ${START_X} ${HORIZON_Y} A ${RX} ${RY} 0 0 1 ${sun.x.toFixed(2)} ${sun.y.toFixed(2)}`;

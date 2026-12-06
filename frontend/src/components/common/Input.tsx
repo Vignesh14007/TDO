@@ -36,12 +36,12 @@ export const Input: React.FC<InputProps> = ({
         {...props}
       />
       {error && (
-        <p id={messageId} className="mt-1.5 text-day-xs text-day-danger">
+        <p id={messageId} className="mt-1.5 text-day-sm text-day-danger">
           {error}
         </p>
       )}
       {helperText && !error && (
-        <p id={messageId} className="mt-1.5 text-day-xs text-day-muted">
+        <p id={messageId} className="mt-1.5 text-day-sm text-day-muted">
           {helperText}
         </p>
       )}

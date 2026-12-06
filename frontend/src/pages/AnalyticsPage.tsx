@@ -196,7 +196,7 @@ export const AnalyticsPage: React.FC = () => {
               <p className="text-day-sm text-day-muted">No tasks in this range.</p>
             ) : (
               <>
-                <BreakdownList items={visibleCategories} scale={categoryScale} />
+                <BreakdownList items={visibleCategories} scale={categoryScale} caption="Tasks done and not done by category" />
                 {categories.length > CATEGORY_LIMIT && (
                   <Button
                     variant="ghost"
@@ -212,7 +212,7 @@ export const AnalyticsPage: React.FC = () => {
           </Panel>
 
           <Panel title="By priority">
-            <BreakdownList items={priorities} scale={priorityScale} />
+            <BreakdownList items={priorities} scale={priorityScale} caption="Tasks done and not done by priority" />
           </Panel>
         </div>
       </div>

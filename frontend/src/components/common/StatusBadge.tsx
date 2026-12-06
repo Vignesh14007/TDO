@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface StatusBadgeProps {
-  type: 'status' | 'priority';
+  /** A task or goal status, e.g. "completed", "cancelled". */
   value: string;
 }
 
@@ -13,7 +13,7 @@ const toSentenceCase = (raw: string) => {
 
 const base = 'inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-day-xs font-medium whitespace-nowrap';
 
-const statusStyles: Record<string, string> = {
+const styles: Record<string, string> = {
   // The one warm state: done.
   completed: 'bg-day-sun-soft text-day-ink border-transparent',
   pending: 'bg-transparent text-day-ink border-day-line',
@@ -22,22 +22,13 @@ const statusStyles: Record<string, string> = {
   archived: 'bg-transparent text-day-muted border-day-line',
 };
 
-const priorityStyles: Record<string, string> = {
-  high: 'bg-transparent text-day-danger border-day-danger/40',
-  medium: 'bg-transparent text-day-ink border-day-line',
-  low: 'bg-transparent text-day-muted border-day-line',
-};
-
 const fallback = 'bg-transparent text-day-muted border-day-line';
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, value }) => {
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ value }) => {
   const normalized = value.toLowerCase();
-  const styles = (type === 'status' ? statusStyles : priorityStyles)[normalized] ?? fallback;
-  const isDone = type === 'status' && normalized === 'completed';
-
   return (
-    <span className={`${base} ${styles}`}>
-      {isDone && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-day-sun" />}
+    <span className={`${base} ${styles[normalized] ?? fallback}`}>
+      {normalized === 'completed' && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-day-sun" />}
       {toSentenceCase(value)}
     </span>
   );

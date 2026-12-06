@@ -1,138 +1,166 @@
-import React, { useState } from 'react';
-import { Sun, Moon } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
-import { Card } from '../components/common/Card';
+import { PasswordInput } from '../components/common/PasswordInput';
+import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
+import { DayArc } from '../components/today/DayArc';
 import { getErrorMessage } from '../utils/errors';
 
+type Mode = 'login' | 'register';
+
+const MODE_OPTIONS: SegmentOption<Mode>[] = [
+  { value: 'login', label: 'Log in' },
+  { value: 'register', label: 'Create account' },
+];
+
+/** Render's free tier sleeps; after this long, say so. */
+const SLOW_REQUEST_MS = 4000;
+
+const TAGLINE = 'Plan today’s tasks and see how much of the day is left.';
+
 export const AuthPage: React.FC = () => {
-  const [isRegister, setIsRegister] = useState(false);
-  const [email, setEmail] = useState('');
+  const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const slowTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const { login, register } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const isRegister = mode === 'register';
+
+  useEffect(() => () => clearTimeout(slowTimer.current), []);
+
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
 
+    if (isRegister && !name.trim()) {
+      setError('Enter your name.');
+      return;
+    }
+    if (isRegister && password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    setSlow(false);
+    slowTimer.current = setTimeout(() => setSlow(true), SLOW_REQUEST_MS);
     try {
       if (isRegister) {
-        if (!name.trim()) {
-          setError('Please provide your name.');
-          setLoading(false);
-          return;
-        }
-        await register(email, name, password);
+        await register(email.trim(), name.trim(), password);
       } else {
-        await login(email, password);
+        await login(email.trim(), password);
       }
+      // On success the app swaps this page out; nothing else to do.
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, 'An error occurred during authentication. Please try again.');
-      setError(msg);
+      setError(getErrorMessage(err, isRegister ? 'Could not create your account.' : 'Could not log you in.'));
     } finally {
-      setLoading(false);
+      clearTimeout(slowTimer.current);
+      setSlow(false);
+      setSubmitting(false);
     }
   };
 
+  const submitLabel = submitting
+    ? isRegister
+      ? 'Creating account…'
+      : 'Logging in…'
+    : isRegister
+      ? 'Create account'
+      : 'Log in';
+
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-12 bg-tdo-surface dark:bg-tdo-dark-bg text-tdo-primary dark:text-tdo-dark-primary relative transition-colors">
-      {/* Corner Theme Toggle */}
-      <div className="absolute top-4 right-4">
-        <button
-          onClick={toggleTheme}
-          className="p-2 rounded-full border border-tdo-border dark:border-tdo-dark-border bg-white dark:bg-tdo-dark-surface text-tdo-secondary dark:text-tdo-dark-secondary hover:text-tdo-primary dark:hover:text-white transition-colors"
-          title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} theme`}
-          aria-label="Toggle theme"
-        >
-          {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-400" />}
-        </button>
-      </div>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-day-surface lg:bg-day-ground text-day-ink">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        className="fixed top-4 right-4 z-10 w-10 h-10 inline-flex items-center justify-center rounded-control border border-day-line bg-day-surface text-day-muted hover:text-day-ink transition-colors"
+      >
+        {theme === 'dark' ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+      </button>
 
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold tracking-tight text-tdo-primary dark:text-white">TDO</h1>
-          <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-1 tracking-wider uppercase font-mono">
-            Task • Do • Optimize
-          </p>
-        </div>
-
-        <Card className="shadow-sm">
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-tdo-primary dark:text-white">
-              {isRegister ? 'Create an account' : 'Sign in to your account'}
-            </h2>
-            <p className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary mt-0.5">
-              {isRegister
-                ? 'Start organizing goals and building consistency.'
-                : 'Welcome back. Let’s make progress today.'}
-            </p>
+      {/* Story: wordmark, one line, and the day arc as a live preview (arc on desktop only) */}
+      <section className="flex flex-col justify-center px-6 pt-16 pb-6 sm:px-10 lg:px-16 lg:py-16">
+        <div className="w-full max-w-xl lg:mx-auto">
+          <p className="font-display text-day-3xl font-semibold text-day-ink">TDO</p>
+          <p className="mt-3 text-day-lg text-day-ink max-w-[40ch]">{TAGLINE}</p>
+          <div className="hidden lg:block mt-12">
+            <DayArc done={2} total={5} demo />
+            <p className="mt-4 text-day-sm text-day-muted">Your day, as TDO shows it.</p>
           </div>
+        </div>
+      </section>
 
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded text-xs text-red-700 dark:text-red-400">
-              {error}
-            </div>
-          )}
+      {/* Form */}
+      <main className="flex items-start lg:items-center justify-center px-6 pb-12 sm:px-10 lg:py-16 lg:bg-day-surface lg:border-l lg:border-day-line">
+        <div className="w-full max-w-[400px]">
+          <h1 className="sr-only">{isRegister ? 'Create an account' : 'Log in to TDO'}</h1>
+          <SegmentedControl label="Account" options={MODE_OPTIONS} value={mode} onChange={switchMode} className="w-full" />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
             {isRegister && (
               <Input
-                label="Full Name"
+                label="Name"
                 type="text"
-                placeholder="Alex Mercer"
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             )}
-
             <Input
-              label="Email Address"
+              label="Email"
               type="email"
-              placeholder="alex@example.com"
+              autoComplete="email"
+              inputMode="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-
-            <Input
+            <PasswordInput
               label="Password"
-              type="password"
-              placeholder="••••••••"
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
+              helperText={isRegister ? 'At least 8 characters' : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
 
-            <Button type="submit" className="w-full" isLoading={loading}>
-              {isRegister ? 'Register' : 'Sign In'}
-            </Button>
-          </form>
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-control border border-day-danger/40 bg-day-danger/10 text-day-sm text-day-danger"
+              >
+                {error}
+              </div>
+            )}
 
-          <div className="mt-6 pt-4 border-t border-tdo-border dark:border-tdo-dark-border text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setIsRegister(!isRegister);
-                setError(null);
-              }}
-              className="text-xs text-tdo-secondary dark:text-tdo-dark-secondary hover:text-tdo-primary dark:hover:text-white transition-colors"
-            >
-              {isRegister
-                ? 'Already have an account? Sign In'
-                : "Don't have an account? Create one"}
-            </button>
-          </div>
-        </Card>
-      </div>
+            <Button type="submit" size="lg" className="w-full" disabled={submitting} aria-busy={submitting || undefined}>
+              {submitLabel}
+            </Button>
+
+            {slow && (
+              <p role="status" className="text-day-sm text-day-muted">
+                Waking up the server, this can take up to a minute.
+              </p>
+            )}
+          </form>
+        </div>
+      </main>
     </div>
   );
 };
