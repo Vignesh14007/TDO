@@ -14,6 +14,7 @@ export const ProfilePage: React.FC = () => {
   const [name, setName] = useState(user?.name || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -33,10 +34,12 @@ export const ProfilePage: React.FC = () => {
       await userService.updateProfile({
         name: name.trim() || undefined,
         password: password || undefined,
+        current_password: password ? currentPassword : undefined,
       });
       await refreshUser();
       setPassword('');
       setConfirmPassword('');
+      setCurrentPassword('');
       setSuccessMsg('Profile updated successfully.');
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.detail || 'Failed to update profile.');
@@ -187,6 +190,13 @@ export const ProfilePage: React.FC = () => {
               placeholder="Confirm password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            <Input
+              label="Current Password"
+              type="password"
+              placeholder="Required to change password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
             />
           </div>
 

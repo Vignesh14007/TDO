@@ -52,7 +52,7 @@ export const authService = {
 
 export const userService = {
   getProfile: () => api.get<User>('/users/me'),
-  updateProfile: (data: { name?: string; email?: string; password?: string }) =>
+  updateProfile: (data: { name?: string; email?: string; password?: string; current_password?: string }) =>
     api.put<User>('/users/me', data),
 };
 

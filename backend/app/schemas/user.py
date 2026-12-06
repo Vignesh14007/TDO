@@ -29,6 +29,7 @@ class UserUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     email: Optional[EmailStr] = None
     password: Optional[str] = Field(None, min_length=8, max_length=128)
+    current_password: Optional[str] = None
 
     @field_validator("password")
     @classmethod
