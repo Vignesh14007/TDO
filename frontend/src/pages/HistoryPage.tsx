@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { historyService, taskService } from '../services/api';
-import { HistoryPeriod, HistorySummary, Task } from '../types';
+import { HistoryPeriod, HistorySummary, TaskOccurrence } from '../types';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
@@ -8,6 +8,7 @@ import { SegmentedControl, SegmentOption } from '../components/common/SegmentedC
 import { TaskRow } from '../components/tasks/TaskRow';
 import { addDaysISO, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
+import { completionDate, occurrenceKey } from '../utils/recurrence';
 
 const PAGE_SIZE = 200;
 
@@ -60,7 +61,7 @@ export const HistoryPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('');
 
   const [summary, setSummary] = useState<HistorySummary | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<TaskOccurrence[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -80,7 +81,7 @@ export const HistoryPage: React.FC = () => {
     return { ...base, period };
   }, [period, from, to, statusFilter, categoryFilter]);
 
-  const rememberCategories = (list: Task[]) =>
+  const rememberCategories = (list: TaskOccurrence[]) =>
     setKnownCategories((prev) => {
       const next = new Set(prev);
       list.forEach((t) => t.category && next.add(t.category.toLowerCase()));
@@ -127,12 +128,24 @@ export const HistoryPage: React.FC = () => {
     fetchFirstPage();
   }, [query, rangeInvalid]);
 
-  // After a tick: swap in the updated task, then refresh only the summary so loaded pages stay put.
-  const handleToggleTask = async (task: Task) => {
+  // After a tick: update that row in place, then refresh only the summary so loaded pages stay put.
+  const handleToggleTask = async (task: TaskOccurrence) => {
+    const key = occurrenceKey(task);
+    const date = completionDate(task);
     try {
       const res =
-        task.status === 'completed' ? await taskService.uncomplete(task.id) : await taskService.complete(task.id);
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? res.data : t)));
+        task.status === 'completed'
+          ? await taskService.uncomplete(task.id, date)
+          : await taskService.complete(task.id, date);
+      // A repeating task answers with its series, so its day's status is set here.
+      const updated: TaskOccurrence = task.is_recurring
+        ? {
+            ...task,
+            status: task.status === 'completed' ? 'pending' : 'completed',
+            completed_at: task.status === 'completed' ? null : new Date().toISOString(),
+          }
+        : { ...task, ...res.data };
+      setTasks((prev) => prev.map((t) => (occurrenceKey(t) === key ? updated : t)));
       const sum = await historyService.get({ ...query, limit: 1, offset: 0 });
       setSummary(sum.data.summary);
     } catch (err: unknown) {
@@ -141,11 +154,11 @@ export const HistoryPage: React.FC = () => {
   };
 
   const groups = useMemo(() => {
-    const out: { date: string; tasks: Task[] }[] = [];
+    const out: { date: string; tasks: TaskOccurrence[] }[] = [];
     for (const t of tasks) {
       const last = out[out.length - 1];
-      if (last && last.date === t.task_date) last.tasks.push(t);
-      else out.push({ date: t.task_date, tasks: [t] });
+      if (last && last.date === t.occurrence_date) last.tasks.push(t);
+      else out.push({ date: t.occurrence_date, tasks: [t] });
     }
     return out;
   }, [tasks]);
@@ -260,7 +273,7 @@ export const HistoryPage: React.FC = () => {
                 </h2>
                 <ul className="bg-day-surface border border-day-line rounded-container overflow-hidden divide-y divide-day-line">
                   {group.tasks.map((task) => (
-                    <TaskRow key={task.id} task={task} onToggle={handleToggleTask} />
+                    <TaskRow key={occurrenceKey(task)} task={task} onToggle={handleToggleTask} />
                   ))}
                 </ul>
               </section>

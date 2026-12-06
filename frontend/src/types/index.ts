@@ -19,6 +19,7 @@ export type Priority = 'low' | 'medium' | 'high';
 export type TaskStatus = 'pending' | 'completed' | 'cancelled';
 export type GoalStatus = 'active' | 'completed' | 'archived';
 export type HistoryPeriod = 'today' | 'this_week' | 'this_month' | 'all';
+export type Recurrence = 'none' | 'daily' | 'weekly';
 
 export interface Goal {
   id: number;
@@ -46,8 +47,38 @@ export interface Task {
   duration?: number | null;
   status: TaskStatus;
   completed_at?: string | null;
+  /** For a repeating task, task_date is the day it starts. */
+  recurrence: Recurrence;
+  /** Weekly only. Weekday bitmask: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64. */
+  recurrence_days?: number | null;
+  /** Last day it can repeat, inclusive. */
+  recurrence_end_date?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * A task on one day, as the list endpoints return it. For a repeating task,
+ * status and completed_at belong to that day; for a one-off task,
+ * occurrence_date is task_date.
+ */
+export interface TaskOccurrence extends Task {
+  occurrence_date: string;
+  is_recurring: boolean;
+}
+
+export interface TaskCreatePayload {
+  title: string;
+  description?: string | null;
+  task_date: string;
+  due_date?: string | null;
+  priority?: Priority;
+  category?: string;
+  duration?: number | null;
+  goal_id?: number | null;
+  recurrence?: Recurrence;
+  recurrence_days?: number | null;
+  recurrence_end_date?: string | null;
 }
 
 // Update payloads: an omitted field is left unchanged, null clears an optional field.
@@ -61,6 +92,9 @@ export interface TaskUpdatePayload {
   duration?: number | null;
   goal_id?: number | null;
   status?: TaskStatus;
+  recurrence?: Recurrence;
+  recurrence_days?: number | null;
+  recurrence_end_date?: string | null;
 }
 
 export interface GoalUpdatePayload {
@@ -89,7 +123,7 @@ export interface StreakSummary {
 export interface DashboardData {
   today: TodaySummary;
   streak: StreakSummary;
-  today_tasks: Task[];
+  today_tasks: TaskOccurrence[];
   active_goals: Goal[];
 }
 
@@ -103,7 +137,7 @@ export interface HistorySummary {
 
 export interface HistoryResponse {
   summary: HistorySummary;
-  tasks: Task[];
+  tasks: TaskOccurrence[];
 }
 
 export interface DailyMetric {

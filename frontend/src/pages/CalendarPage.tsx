@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { taskService } from '../services/api';
-import { Task } from '../types';
+import { TaskOccurrence } from '../types';
 import { Button } from '../components/common/Button';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import {
   addDaysISO,
   formatLongDate,
@@ -12,6 +13,7 @@ import {
   toLocalISODate,
 } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
+import { completionDate, occurrenceKey } from '../utils/recurrence';
 
 const WEEKDAY_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MAX_DOTS = 3;
@@ -39,13 +41,14 @@ export const CalendarPage: React.FC = () => {
   // The month on screen, as its first day.
   const [viewMonth, setViewMonth] = useState(() => `${todayISO.slice(0, 7)}-01`);
   const [selected, setSelected] = useState(todayISO);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<TaskOccurrence[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [quickTitle, setQuickTitle] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
@@ -86,9 +89,10 @@ export const CalendarPage: React.FC = () => {
   });
 
   const tasksByDate = useMemo(() => {
-    const map: Record<string, Task[]> = {};
+    // One entry per occurrence: a repeating task counts once on each day it occurs.
+    const map: Record<string, TaskOccurrence[]> = {};
     tasks.forEach((t) => {
-      (map[t.task_date] ??= []).push(t);
+      (map[t.occurrence_date] ??= []).push(t);
     });
     return map;
   }, [tasks]);
@@ -136,12 +140,12 @@ export const CalendarPage: React.FC = () => {
       ? todayISO
       : viewMonth;
 
-  const handleToggleTask = async (task: Task) => {
+  const handleToggleTask = async (task: TaskOccurrence) => {
     try {
       if (task.status === 'completed') {
-        await taskService.uncomplete(task.id);
+        await taskService.uncomplete(task.id, completionDate(task));
       } else {
-        await taskService.complete(task.id);
+        await taskService.complete(task.id, completionDate(task));
       }
       fetchTasks();
     } catch (err: unknown) {
@@ -268,7 +272,7 @@ export const CalendarPage: React.FC = () => {
                       <span aria-hidden="true" className="flex items-center gap-[2px] sm:gap-[3px] sm:pl-1">
                         {dayTasks.slice(0, MAX_DOTS).map((t) => (
                           <span
-                            key={t.id}
+                            key={occurrenceKey(t)}
                             className={`w-1.5 h-1.5 rounded-full ${
                               t.status === 'completed'
                                 ? 'bg-day-sun'
@@ -309,7 +313,7 @@ export const CalendarPage: React.FC = () => {
           {selectedTasks.length > 0 && (
             <ul className="border-t border-day-line divide-y divide-day-line">
               {selectedTasks.map((t) => (
-                <TaskRow key={t.id} task={t} onToggle={handleToggleTask} />
+                <TaskRow key={occurrenceKey(t)} task={t} onToggle={handleToggleTask} />
               ))}
             </ul>
           )}
@@ -339,9 +343,23 @@ export const CalendarPage: React.FC = () => {
                 {quickError}
               </p>
             )}
+            <Button type="button" variant="ghost" className="mt-2 -ml-1" onClick={() => setIsModalOpen(true)}>
+              More options
+            </Button>
           </form>
         </section>
       </div>
+
+      {/* More options: starts on the selected day, carries over the typed title */}
+      <TaskFormModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSaved={() => {
+          setQuickTitle('');
+          fetchTasks();
+        }}
+        initial={{ title: quickTitle, date: selected }}
+      />
     </div>
   );
 };

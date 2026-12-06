@@ -1,14 +1,21 @@
 import React from 'react';
-import { Check, Pencil, Trash2 } from 'lucide-react';
-import { Task } from '../../types';
+import { Check, Pencil, Repeat, Trash2 } from 'lucide-react';
+import { TaskOccurrence } from '../../types';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatShortDate } from '../../utils/date';
+import { describeRecurrence } from '../../utils/recurrence';
 
 interface TaskRowProps {
-  task: Task;
-  onToggle: (task: Task) => void;
-  onEdit?: (task: Task) => void;
-  onDelete?: (task: Task) => void;
+  task: TaskOccurrence;
+  /** Ticks this day's occurrence. Not used in series mode. */
+  onToggle?: (task: TaskOccurrence) => void;
+  onEdit?: (task: TaskOccurrence) => void;
+  onDelete?: (task: TaskOccurrence) => void;
+  /**
+   * Series mode (Tasks page, Repeating group): the repeating task as a whole, with no checkbox
+   * and its next day in the meta line, e.g. "Next: Tue 8 Dec".
+   */
+  nextLabel?: string;
 }
 
 // Priority by length and tone: high = full height ink, medium = half ink, low = half muted.
@@ -23,15 +30,19 @@ const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 
 
 /**
  * One task in a ruled list. Render inside a <ul className="divide-y divide-day-line">.
- * Shared by Today, Tasks and Calendar.
+ * Shared by Today, Tasks, Calendar and History. Key it with occurrenceKey().
  */
-export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDelete }) => {
-  const done = task.status === 'completed';
+export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDelete, nextLabel }) => {
+  const isSeries = nextLabel !== undefined;
+  const repeating = task.recurrence !== 'none';
+  const done = !isSeries && task.status === 'completed';
   const cancelled = task.status === 'cancelled';
-  const showDue = Boolean(task.due_date && task.due_date !== task.task_date);
+  const showDue = Boolean(!repeating && task.due_date && task.due_date !== task.task_date);
   const hasActions = Boolean(onEdit || onDelete);
 
   const meta: string[] = [];
+  if (repeating) meta.push(describeRecurrence(task));
+  if (isSeries) meta.push(`Next: ${nextLabel}`);
   if (task.category) meta.push(capitalize(task.category));
   if (task.duration) meta.push(`${task.duration} min`);
   if (showDue && task.due_date) meta.push(`due ${formatShortDate(task.due_date)}`);
@@ -44,27 +55,29 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
       />
 
       {/* 44px hit area around a 22px circle */}
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={task.title}
-        onClick={() => onToggle(task)}
-        className="shrink-0 -my-2.5 -ml-2.5 w-11 h-11 flex items-center justify-center rounded-full group/check"
-      >
-        <span
-          className={`w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors duration-[180ms] ease-out ${
-            done
-              ? 'bg-day-sun border-day-sun'
-              : 'border-day-muted group-hover/check:border-day-sun group-hover/check:bg-day-sun-soft'
-          }`}
+      {!isSeries && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={task.title}
+          onClick={() => onToggle?.(task)}
+          className="shrink-0 -my-2.5 -ml-2.5 w-11 h-11 flex items-center justify-center rounded-full group/check"
         >
-          {done && (
-            // Ink of the light palette: legible on the sun in both modes.
-            <Check className="w-3.5 h-3.5 text-[rgb(var(--day-l-ink))]" strokeWidth={3} aria-hidden="true" />
-          )}
-        </span>
-      </button>
+          <span
+            className={`w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors duration-[180ms] ease-out ${
+              done
+                ? 'bg-day-sun border-day-sun'
+                : 'border-day-muted group-hover/check:border-day-sun group-hover/check:bg-day-sun-soft'
+            }`}
+          >
+            {done && (
+              // Ink of the light palette: legible on the sun in both modes.
+              <Check className="w-3.5 h-3.5 text-[rgb(var(--day-l-ink))]" strokeWidth={3} aria-hidden="true" />
+            )}
+          </span>
+        </button>
+      )}
 
       <div className="min-w-0 flex-1">
         <p
@@ -79,7 +92,15 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, onToggle, onEdit, onDele
           {meta.map((m, i) => (
             <React.Fragment key={m}>
               {i > 0 && <span aria-hidden="true">·</span>}
-              <span>{m}</span>
+              {repeating && i === 0 ? (
+                // The repeat rule ("Daily", "Mon, Wed") carries the icon.
+                <span className="inline-flex items-center gap-1">
+                  <Repeat className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {m}
+                </span>
+              ) : (
+                <span>{m}</span>
+              )}
             </React.Fragment>
           ))}
           {cancelled && <StatusBadge value="cancelled" />}

@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { analyticsService, dashboardService, goalService, taskService } from '../services/api';
-import { DailyMetric, DashboardData, Goal, Priority, Task, TaskStatus } from '../types';
+import { analyticsService, dashboardService, taskService } from '../services/api';
+import { DailyMetric, DashboardData, Priority, TaskOccurrence, TaskStatus } from '../types';
 import { Button } from '../components/common/Button';
-import { Input } from '../components/common/Input';
-import { Select } from '../components/common/Select';
-import { Modal } from '../components/common/Modal';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import { DayArc } from '../components/today/DayArc';
 import { HabitGrid } from '../components/today/HabitGrid';
 import { formatLongDate, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
+import { completionDate, occurrenceKey } from '../utils/recurrence';
 
 const PRIORITY_OPTIONS: SegmentOption<Priority>[] = [
   { value: 'low', label: 'Low' },
@@ -23,7 +22,7 @@ const STATUS_RANK: Record<TaskStatus, number> = { pending: 0, cancelled: 1, comp
 const MAX_GOALS = 4;
 
 /** Pending first (high → low), then cancelled, completed at the bottom. */
-const sortTasks = (tasks: Task[]) =>
+const sortTasks = (tasks: TaskOccurrence[]) =>
   [...tasks].sort(
     (a, b) =>
       STATUS_RANK[a.status] - STATUS_RANK[b.status] || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
@@ -47,8 +46,8 @@ export const DashboardPage: React.FC = () => {
   const [metrics, setMetrics] = useState<DailyMetric[] | null>(null);
   const [metricsError, setMetricsError] = useState<string | null>(null);
 
-  // Ticks shown before the server confirms, so the checkbox and counts react at once.
-  const [statusOverrides, setStatusOverrides] = useState<Record<number, TaskStatus>>({});
+  // Ticks shown before the server confirms, so the checkbox and counts react at once. Keyed by occurrenceKey.
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, TaskStatus>>({});
 
   // Quick add
   const quickInputRef = useRef<HTMLInputElement>(null);
@@ -59,21 +58,22 @@ export const DashboardPage: React.FC = () => {
 
   // "More options" modal
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newPriority, setNewPriority] = useState<Priority>('medium');
-  const [newCategory, setNewCategory] = useState('General');
-  const [newDuration, setNewDuration] = useState('30');
-  const [newGoalId, setNewGoalId] = useState('');
-  const [availableGoals, setAvailableGoals] = useState<Goal[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
   const fetchDashboard = async (quiet = false) => {
     try {
       if (!quiet) setLoading(true);
       const res = await dashboardService.get();
       setData(res.data);
-      setStatusOverrides({});
+      // Drop only the ticks this data confirms: a response that started before a tick
+      // (e.g. a slow first load) must not undo it.
+      setStatusOverrides((prev) => {
+        const next: Record<string, TaskStatus> = {};
+        for (const t of res.data.today_tasks) {
+          const key = occurrenceKey(t);
+          if (prev[key] && prev[key] !== t.status) next[key] = prev[key];
+        }
+        return next;
+      });
       setError(null);
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to load today.'));
@@ -101,27 +101,31 @@ export const DashboardPage: React.FC = () => {
   // Order comes from the server data, so a ticked row stays put while its checkbox fills.
   const tasks = useMemo(() => {
     const sorted = sortTasks(data?.today_tasks ?? []);
-    return sorted.map((t) => (statusOverrides[t.id] ? { ...t, status: statusOverrides[t.id] } : t));
+    return sorted.map((t) => {
+      const override = statusOverrides[occurrenceKey(t)];
+      return override ? { ...t, status: override } : t;
+    });
   }, [data, statusOverrides]);
 
   const doneCount = tasks.filter((t) => t.status === 'completed').length;
   const plannedCount = tasks.filter((t) => t.status !== 'cancelled').length;
 
-  const handleToggleTask = async (task: Task) => {
+  const handleToggleTask = async (task: TaskOccurrence) => {
+    const key = occurrenceKey(task);
     const next: TaskStatus = task.status === 'completed' ? 'pending' : 'completed';
-    setStatusOverrides((prev) => ({ ...prev, [task.id]: next }));
+    setStatusOverrides((prev) => ({ ...prev, [key]: next }));
     try {
       if (next === 'pending') {
-        await taskService.uncomplete(task.id);
+        await taskService.uncomplete(task.id, completionDate(task));
       } else {
-        await taskService.complete(task.id);
+        await taskService.complete(task.id, completionDate(task));
       }
       setActionError(null);
       fetchDashboard(true);
     } catch (err: unknown) {
       setStatusOverrides((prev) => {
         const rest = { ...prev };
-        delete rest[task.id];
+        delete rest[key];
         return rest;
       });
       setActionError(getErrorMessage(err, 'Failed to update task.'));
@@ -150,43 +154,9 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const openCreateModal = async () => {
-    // Carry over whatever was typed in the quick-add row.
-    setNewTitle(quickTitle);
-    setNewPriority(quickPriority);
-    setFormError(null);
-    setIsModalOpen(true);
-    try {
-      const res = await goalService.list('active');
-      setAvailableGoals(res.data);
-    } catch (err: unknown) {
-      setFormError(getErrorMessage(err, 'Failed to load goals.'));
-    }
-  };
-
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-    setSubmitting(true);
-    setFormError(null);
-    try {
-      await taskService.create({
-        title: newTitle.trim(),
-        task_date: toLocalISODate(new Date()),
-        priority: newPriority,
-        category: newCategory.trim() || 'General',
-        duration: newDuration ? parseInt(newDuration, 10) : undefined,
-        goal_id: newGoalId ? parseInt(newGoalId, 10) : undefined,
-      });
-      setIsModalOpen(false);
-      setNewTitle('');
-      setQuickTitle('');
-      fetchDashboard(true);
-    } catch (err: unknown) {
-      setFormError(getErrorMessage(err, 'Failed to create task.'));
-    } finally {
-      setSubmitting(false);
-    }
+  const handleCreated = () => {
+    setQuickTitle('');
+    fetchDashboard(true);
   };
 
   const header = (
@@ -266,7 +236,7 @@ export const DashboardPage: React.FC = () => {
                     onChange={setQuickPriority}
                     className="flex-1 sm:flex-none"
                   />
-                  <Button type="button" variant="ghost" onClick={openCreateModal} className="shrink-0">
+                  <Button type="button" variant="ghost" onClick={() => setIsModalOpen(true)} className="shrink-0">
                     More options
                   </Button>
                 </div>
@@ -288,7 +258,7 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <ul className="divide-y divide-day-line">
                 {tasks.map((task) => (
-                  <TaskRow key={task.id} task={task} onToggle={handleToggleTask} />
+                  <TaskRow key={occurrenceKey(task)} task={task} onToggle={handleToggleTask} />
                 ))}
               </ul>
             )}
@@ -356,71 +326,13 @@ export const DashboardPage: React.FC = () => {
         </section>
       </div>
 
-      {/* More options */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="New task for today">
-        <form onSubmit={handleCreateTask} className="space-y-4">
-          <Input
-            label="Title"
-            placeholder="e.g. Complete chapter 3 review"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            required
-            autoFocus
-          />
-
-          <div>
-            {/* Visible caption; the radiogroup carries its own aria-label */}
-            <span aria-hidden="true" className="block text-day-sm font-medium text-day-muted mb-1.5">
-              Priority
-            </span>
-            <SegmentedControl
-              label="Priority"
-              options={PRIORITY_OPTIONS}
-              value={newPriority}
-              onChange={setNewPriority}
-              className="w-full"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Category"
-              placeholder="Study, Work, Health"
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-            />
-            <Input
-              label="Duration in minutes"
-              type="number"
-              min="5"
-              max="1440"
-              inputMode="numeric"
-              value={newDuration}
-              onChange={(e) => setNewDuration(e.target.value)}
-            />
-          </div>
-
-          <Select label="Goal (optional)" value={newGoalId} onChange={(e) => setNewGoalId(e.target.value)}>
-            <option value="">None</option>
-            {availableGoals.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.title}
-              </option>
-            ))}
-          </Select>
-
-          {formError && <ErrorBanner>{formError}</ErrorBanner>}
-
-          <div className="flex justify-end gap-2 pt-4 border-t border-day-line">
-            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={submitting}>
-              Save task
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      {/* More options: carries over whatever was typed in the quick-add row */}
+      <TaskFormModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSaved={handleCreated}
+        initial={{ title: quickTitle, priority: quickPriority, date: toLocalISODate(new Date()) }}
+      />
     </div>
   );
 };

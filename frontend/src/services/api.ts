@@ -4,6 +4,8 @@ import {
   User,
   Goal,
   Task,
+  TaskCreatePayload,
+  TaskOccurrence,
   DashboardData,
   StreakSummary,
   HistoryResponse,
@@ -82,13 +84,16 @@ export const taskService = {
     sort_order?: string;
     limit?: number;
     offset?: number;
-  }) => api.get<Task[]>('/tasks', { params }),
+  }) => api.get<TaskOccurrence[]>('/tasks', { params }),
   get: (id: number) => api.get<Task>(`/tasks/${id}`),
-  create: (data: Partial<Task>) => api.post<Task>('/tasks', data),
+  create: (data: TaskCreatePayload) => api.post<Task>('/tasks', data),
   update: (id: number, data: TaskUpdatePayload) => api.put<Task>(`/tasks/${id}`, data),
   delete: (id: number) => api.delete(`/tasks/${id}`),
-  complete: (id: number) => api.post<Task>(`/tasks/${id}/complete`),
-  uncomplete: (id: number) => api.post<Task>(`/tasks/${id}/uncomplete`),
+  /** For a repeating task, pass the day (YYYY-MM-DD); one-off tasks ignore it. */
+  complete: (id: number, date?: string) =>
+    api.post<Task>(`/tasks/${id}/complete`, null, { params: date ? { date } : undefined }),
+  uncomplete: (id: number, date?: string) =>
+    api.post<Task>(`/tasks/${id}/uncomplete`, null, { params: date ? { date } : undefined }),
 };
 
 export const dashboardService = {

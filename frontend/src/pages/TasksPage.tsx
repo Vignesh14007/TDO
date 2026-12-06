@@ -1,15 +1,16 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
-import { taskService, goalService } from '../services/api';
-import { Task, Goal, Priority, TaskUpdatePayload } from '../types';
+import { taskService } from '../services/api';
+import { TaskOccurrence } from '../types';
 import { Button } from '../components/common/Button';
-import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { Modal } from '../components/common/Modal';
 import { TaskRow } from '../components/tasks/TaskRow';
-import { relativeDayLabel, toLocalISODate } from '../utils/date';
+import { TaskFormModal } from '../components/tasks/TaskFormModal';
+import { formatShortDate, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
+import { completionDate, occurrenceKey } from '../utils/recurrence';
 
 type StatusFilter = '' | 'pending' | 'completed' | 'cancelled';
 
@@ -20,33 +21,44 @@ const STATUS_OPTIONS: SegmentOption<StatusFilter>[] = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
-const PRIORITY_OPTIONS: SegmentOption<Priority>[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-];
-
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 interface TaskGroup {
   key: string;
   label: string;
   overdue?: boolean;
-  tasks: Task[];
+  /** The Repeating group: one row per repeating task, no checkbox. */
+  series?: boolean;
+  tasks: TaskOccurrence[];
 }
 
-/** Overdue (pending, before today) first; then today and upcoming days in order; then past days, newest first. */
-function groupTasks(tasks: Task[], today: string): TaskGroup[] {
-  const overdue: Task[] = [];
-  const byDate = new Map<string, Task[]>();
+/** "Today", else "Tue 8 Dec". */
+const nextDayLabel = (iso: string, today: string) => (iso === today ? 'Today' : formatShortDate(iso));
+
+/**
+ * Overdue (one-off, pending, before today) first; then Repeating (each repeating task once,
+ * by its next day); then today and upcoming days in order; then past days, newest first.
+ * Repeating tasks never land in the date groups or in Overdue: they're ticked per day on Today and Calendar.
+ */
+function groupTasks(tasks: TaskOccurrence[], today: string, status: StatusFilter): TaskGroup[] {
+  const overdue: TaskOccurrence[] = [];
+  const seriesNext = new Map<number, TaskOccurrence>(); // id -> its earliest upcoming occurrence
+  const byDate = new Map<string, TaskOccurrence[]>();
   for (const t of tasks) {
-    if (t.status === 'pending' && t.task_date < today) {
+    if (t.is_recurring) {
+      const seen = seriesNext.get(t.id);
+      if (t.occurrence_date >= today && (!seen || t.occurrence_date < seen.occurrence_date)) seriesNext.set(t.id, t);
+      continue;
+    }
+    // The status filter applies to one-off tasks only.
+    if (status && t.status !== status) continue;
+    if (t.status === 'pending' && t.occurrence_date < today) {
       overdue.push(t);
       continue;
     }
-    const list = byDate.get(t.task_date) ?? [];
+    const list = byDate.get(t.occurrence_date) ?? [];
     list.push(t);
-    byDate.set(t.task_date, list);
+    byDate.set(t.occurrence_date, list);
   }
 
   const dates = Array.from(byDate.keys());
@@ -55,8 +67,14 @@ function groupTasks(tasks: Task[], today: string): TaskGroup[] {
 
   const groups: TaskGroup[] = [];
   if (overdue.length > 0) {
-    overdue.sort((a, b) => a.task_date.localeCompare(b.task_date));
+    overdue.sort((a, b) => a.occurrence_date.localeCompare(b.occurrence_date));
     groups.push({ key: 'overdue', label: 'Overdue', overdue: true, tasks: overdue });
+  }
+  if (seriesNext.size > 0) {
+    const series = Array.from(seriesNext.values()).sort(
+      (a, b) => a.occurrence_date.localeCompare(b.occurrence_date) || a.title.localeCompare(b.title)
+    );
+    groups.push({ key: 'repeating', label: 'Repeating', series: true, tasks: series });
   }
   for (const d of [...upcoming, ...past]) {
     groups.push({ key: d, label: relativeDayLabel(d, today), tasks: byDate.get(d)! });
@@ -71,8 +89,7 @@ const ErrorBanner: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 export const TasksPage: React.FC = () => {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const [tasks, setTasks] = useState<TaskOccurrence[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,31 +103,20 @@ export const TasksPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('');
   const hasFilters = Boolean(searchTerm || statusFilter || priorityFilter || categoryFilter);
 
-  // Modal State (Create / Edit)
+  // Create / edit
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [editingTask, setEditingTask] = useState<TaskOccurrence | null>(null);
 
-  // Form Fields
-  const [formTitle, setFormTitle] = useState('');
-  const [formDescription, setFormDescription] = useState('');
-  const [formDate, setFormDate] = useState(() => toLocalISODate(new Date()));
-  const [formDueDate, setFormDueDate] = useState('');
-  const [formPriority, setFormPriority] = useState<Priority>('medium');
-  const [formCategory, setFormCategory] = useState('General');
-  const [formDuration, setFormDuration] = useState('30');
-  const [formGoalId, setFormGoalId] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const categoryListId = useId();
-  const descriptionId = useId();
+  // Delete confirmation for repeating tasks
+  const [deletingTask, setDeletingTask] = useState<TaskOccurrence | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchTasks = async () => {
     try {
       setLoading(true);
+      // Status is filtered here, not on the server: it doesn't apply to the Repeating group.
       const res = await taskService.list({
         search: searchTerm || undefined,
-        status: statusFilter || undefined,
         priority: priorityFilter || undefined,
         category: categoryFilter || undefined,
       });
@@ -129,28 +135,15 @@ export const TasksPage: React.FC = () => {
     }
   };
 
-  const fetchGoals = async () => {
-    try {
-      const res = await goalService.list('active');
-      setGoals(res.data);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to load goals.'));
-    }
-  };
-
-  useEffect(() => {
-    fetchGoals();
-  }, []);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchTasks();
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchTerm, statusFilter, priorityFilter, categoryFilter]);
+  }, [searchTerm, priorityFilter, categoryFilter]);
 
   const today = toLocalISODate(new Date());
-  const groups = useMemo(() => groupTasks(tasks, today), [tasks, today]);
+  const groups = useMemo(() => groupTasks(tasks, today, statusFilter), [tasks, today, statusFilter]);
 
   const clearFilters = () => {
     setSearchTerm('');
@@ -161,38 +154,20 @@ export const TasksPage: React.FC = () => {
 
   const handleOpenCreate = () => {
     setEditingTask(null);
-    setFormTitle('');
-    setFormDescription('');
-    setFormDate(toLocalISODate(new Date()));
-    setFormDueDate('');
-    setFormPriority('medium');
-    setFormCategory('General');
-    setFormDuration('30');
-    setFormGoalId('');
-    setFormError(null);
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (task: Task) => {
+  const handleOpenEdit = (task: TaskOccurrence) => {
     setEditingTask(task);
-    setFormTitle(task.title);
-    setFormDescription(task.description || '');
-    setFormDate(task.task_date);
-    setFormDueDate(task.due_date || '');
-    setFormPriority(task.priority);
-    setFormCategory(task.category ? capitalize(task.category) : '');
-    setFormDuration(task.duration ? task.duration.toString() : '');
-    setFormGoalId(task.goal_id ? task.goal_id.toString() : '');
-    setFormError(null);
     setIsModalOpen(true);
   };
 
-  const handleToggleTask = async (task: Task) => {
+  const handleToggleTask = async (task: TaskOccurrence) => {
     try {
       if (task.status === 'completed') {
-        await taskService.uncomplete(task.id);
+        await taskService.uncomplete(task.id, completionDate(task));
       } else {
-        await taskService.complete(task.id);
+        await taskService.complete(task.id, completionDate(task));
       }
       fetchTasks();
     } catch (err: unknown) {
@@ -200,7 +175,11 @@ export const TasksPage: React.FC = () => {
     }
   };
 
-  const handleDeleteTask = async (task: Task) => {
+  const handleDeleteTask = async (task: TaskOccurrence) => {
+    if (task.recurrence !== 'none') {
+      setDeletingTask(task);
+      return;
+    }
     if (!window.confirm(`Delete "${task.title}"?`)) return;
     try {
       await taskService.delete(task.id);
@@ -210,35 +189,18 @@ export const TasksPage: React.FC = () => {
     }
   };
 
-  const handleSubmitForm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formTitle.trim()) return;
-    setSubmitting(true);
-    setFormError(null);
-
+  const confirmDeleteSeries = async () => {
+    if (!deletingTask) return;
+    setDeleting(true);
     try {
-      const payload: TaskUpdatePayload = {
-        title: formTitle.trim(),
-        description: formDescription.trim() || null,
-        task_date: formDate,
-        due_date: formDueDate || null,
-        priority: formPriority,
-        category: formCategory.trim() || 'General',
-        duration: formDuration ? parseInt(formDuration, 10) : null,
-        goal_id: formGoalId ? parseInt(formGoalId, 10) : null,
-      };
-
-      if (editingTask) {
-        await taskService.update(editingTask.id, payload);
-      } else {
-        await taskService.create(payload);
-      }
-      setIsModalOpen(false);
+      await taskService.delete(deletingTask.id);
+      setDeletingTask(null);
       fetchTasks();
     } catch (err: unknown) {
-      setFormError(getErrorMessage(err, 'Failed to save task.'));
+      setDeletingTask(null);
+      setError(getErrorMessage(err, 'Failed to delete task.'));
     } finally {
-      setSubmitting(false);
+      setDeleting(false);
     }
   };
 
@@ -321,7 +283,7 @@ export const TasksPage: React.FC = () => {
       {/* Task list, grouped by date */}
       {!hasLoaded && loading ? (
         <p className="py-10 text-center text-day-sm text-day-muted">Loading tasks…</p>
-      ) : tasks.length === 0 ? (
+      ) : groups.length === 0 ? (
         <div className="py-12 px-6 text-center bg-day-surface border border-day-line rounded-container">
           {hasFilters ? (
             <>
@@ -361,15 +323,25 @@ export const TasksPage: React.FC = () => {
                   )}
                 </h2>
                 <ul className="bg-day-surface border border-day-line rounded-container overflow-hidden divide-y divide-day-line">
-                  {group.tasks.map((task) => (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      onToggle={handleToggleTask}
-                      onEdit={handleOpenEdit}
-                      onDelete={handleDeleteTask}
-                    />
-                  ))}
+                  {group.tasks.map((task) =>
+                    group.series ? (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        nextLabel={nextDayLabel(task.occurrence_date, today)}
+                        onEdit={handleOpenEdit}
+                        onDelete={handleDeleteTask}
+                      />
+                    ) : (
+                      <TaskRow
+                        key={occurrenceKey(task)}
+                        task={task}
+                        onToggle={handleToggleTask}
+                        onEdit={handleOpenEdit}
+                        onDelete={handleDeleteTask}
+                      />
+                    )
+                  )}
                 </ul>
               </section>
             );
@@ -377,109 +349,24 @@ export const TasksPage: React.FC = () => {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
-      <Modal
+      <TaskFormModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingTask ? 'Edit task' : 'New task'}
-      >
-        <form onSubmit={handleSubmitForm} className="space-y-4">
-          <Input
-            label="Title"
-            placeholder="e.g. Finalize project report"
-            value={formTitle}
-            onChange={(e) => setFormTitle(e.target.value)}
-            required
-            autoFocus
-          />
+        onSaved={fetchTasks}
+        task={editingTask}
+        categories={knownCategories}
+      />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Date"
-              type="date"
-              value={formDate}
-              onChange={(e) => setFormDate(e.target.value)}
-              required
-            />
-            <div>
-              {/* Visible caption; the radiogroup carries its own aria-label */}
-              <span aria-hidden="true" className="block text-day-sm font-medium text-day-muted mb-1.5">
-                Priority
-              </span>
-              <SegmentedControl
-                label="Priority"
-                options={PRIORITY_OPTIONS}
-                value={formPriority}
-                onChange={setFormPriority}
-                className="w-full"
-              />
-            </div>
-
-            <div>
-              <Input
-                label="Category"
-                placeholder="Work, Study, Personal"
-                list={categoryListId}
-                value={formCategory}
-                onChange={(e) => setFormCategory(e.target.value)}
-              />
-              <datalist id={categoryListId}>
-                {knownCategories.map((c) => (
-                  <option key={c} value={capitalize(c)} />
-                ))}
-              </datalist>
-            </div>
-            <Input
-              label="Duration in minutes"
-              type="number"
-              min="1"
-              max="1440"
-              inputMode="numeric"
-              value={formDuration}
-              onChange={(e) => setFormDuration(e.target.value)}
-            />
-
-            <Input
-              label="Due date"
-              type="date"
-              value={formDueDate}
-              onChange={(e) => setFormDueDate(e.target.value)}
-            />
-            <Select label="Goal (optional)" value={formGoalId} onChange={(e) => setFormGoalId(e.target.value)}>
-              <option value="">None</option>
-              {goals.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.title}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <label htmlFor={descriptionId} className="block text-day-sm font-medium text-day-muted mb-1.5">
-              Description
-            </label>
-            <textarea
-              id={descriptionId}
-              rows={3}
-              className="w-full px-3 py-2 text-day-sm bg-day-surface text-day-ink border border-day-line rounded-control placeholder:text-day-muted focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface"
-              placeholder="Notes or subtasks"
-              value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
-            />
-          </div>
-
-          {formError && <ErrorBanner>{formError}</ErrorBanner>}
-
-          <div className="flex justify-end gap-2 pt-4 border-t border-day-line">
-            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={submitting}>
-              Save task
-            </Button>
-          </div>
-        </form>
+      <Modal isOpen={deletingTask !== null} onClose={() => setDeletingTask(null)} title="Delete this repeating task?">
+        <p className="text-day-md text-day-ink">All its days and their history will be removed.</p>
+        <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-day-line">
+          <Button variant="secondary" onClick={() => setDeletingTask(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={confirmDeleteSeries} isLoading={deleting}>
+            Delete task
+          </Button>
+        </div>
       </Modal>
     </div>
   );
