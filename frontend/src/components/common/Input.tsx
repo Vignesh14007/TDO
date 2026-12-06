@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -14,24 +14,37 @@ export const Input: React.FC<InputProps> = ({
   id,
   ...props
 }) => {
-  const inputId = id || props.name || Math.random().toString(36).substring(7);
+  const generatedId = useId();
+  const inputId = id || props.name || generatedId;
+  const messageId = `${inputId}-message`;
+  const hasMessage = Boolean(error || helperText);
 
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-medium text-tdo-secondary dark:text-tdo-dark-secondary mb-1">
+        <label htmlFor={inputId} className="block text-day-sm font-medium text-day-muted mb-1.5">
           {label}
         </label>
       )}
       <input
         id={inputId}
-        className={`w-full px-3 py-2 text-sm bg-white dark:bg-tdo-dark-card border rounded text-tdo-primary dark:text-tdo-dark-primary placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:border-tdo-primary dark:focus:border-white transition-colors ${
-          error ? 'border-red-400 focus:border-red-500 dark:border-red-700' : 'border-tdo-border dark:border-tdo-dark-border'
+        aria-invalid={error ? true : undefined}
+        aria-describedby={hasMessage ? messageId : undefined}
+        className={`w-full h-10 px-3 text-day-sm bg-day-surface text-day-ink border rounded-control placeholder:text-day-muted transition-colors focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface ${
+          error ? 'border-day-danger' : 'border-day-line'
         } ${className}`}
         {...props}
       />
-      {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
-      {helperText && !error && <p className="mt-1 text-xs text-tdo-secondary dark:text-tdo-dark-secondary">{helperText}</p>}
+      {error && (
+        <p id={messageId} className="mt-1.5 text-day-xs text-day-danger">
+          {error}
+        </p>
+      )}
+      {helperText && !error && (
+        <p id={messageId} className="mt-1.5 text-day-xs text-day-muted">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 };

@@ -2,42 +2,138 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #FFFFFF;
-  color: #111111;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+/*
+ * Daylight design tokens.
+ * Values are space-separated RGB channels so Tailwind opacity modifiers work
+ * (e.g. bg-day-ink/40). Use them through the `day-*` Tailwind colors.
+ *
+ * Two fixed palettes (--day-l-*, --day-d-*) back the switching tokens
+ * (--day-*). The legacy `tdo-*` / `tdo-dark-*` classes point at the fixed
+ * palettes so un-migrated pages keep their light/dark pairing intact.
+ */
+:root {
+  /* Light palette */
+  --day-l-ground: 237 239 243;   /* #EDEFF3 */
+  --day-l-surface: 255 255 255;  /* #FFFFFF */
+  --day-l-raised: 246 247 249;   /* #F6F7F9 */
+  --day-l-line: 217 221 229;     /* #D9DDE5 */
+  --day-l-ink: 27 34 48;         /* #1B2230 */
+  --day-l-muted: 94 103 120;     /* #5E6778 */
+  --day-l-sun: 232 163 23;       /* #E8A317 */
+  --day-l-sun-soft: 251 239 211; /* #FBEFD3 */
+  --day-l-danger: 194 65 59;     /* #C2413B */
+  /* Deeper sun for the focus ring: sun itself is 1.9:1 on ground, this is 3.5:1 */
+  --day-l-focus: 168 116 11;     /* #A8740B */
+
+  /* Dark palette ("indigo night") */
+  --day-d-ground: 20 26 38;      /* #141A26 */
+  --day-d-surface: 28 36 51;     /* #1C2433 */
+  --day-d-raised: 35 44 61;      /* #232C3D */
+  --day-d-line: 46 56 73;        /* #2E3849 */
+  --day-d-ink: 230 233 239;      /* #E6E9EF */
+  --day-d-muted: 152 162 179;    /* #98A2B3 */
+  --day-d-sun: 242 181 58;       /* #F2B53A */
+  --day-d-sun-soft: 58 50 31;    /* #3A321F */
+  --day-d-danger: 224 106 99;    /* #E06A63 */
+  --day-d-focus: 242 181 58;     /* = sun, 9.5:1 on ground */
+
+  /* Active tokens: light */
+  --day-ground: var(--day-l-ground);
+  --day-surface: var(--day-l-surface);
+  --day-raised: var(--day-l-raised);
+  --day-line: var(--day-l-line);
+  --day-ink: var(--day-l-ink);
+  --day-muted: var(--day-l-muted);
+  --day-sun: var(--day-l-sun);
+  --day-sun-soft: var(--day-l-sun-soft);
+  --day-danger: var(--day-l-danger);
+  --day-focus: var(--day-l-focus);
+
+  color-scheme: light;
 }
 
-.dark body,
-html.dark body {
-  background-color: #0A0A0A;
-  color: #EDEDED;
+.dark {
+  --day-ground: var(--day-d-ground);
+  --day-surface: var(--day-d-surface);
+  --day-raised: var(--day-d-raised);
+  --day-line: var(--day-d-line);
+  --day-ink: var(--day-d-ink);
+  --day-muted: var(--day-d-muted);
+  --day-sun: var(--day-d-sun);
+  --day-sun-soft: var(--day-d-sun-soft);
+  --day-danger: var(--day-d-danger);
+  --day-focus: var(--day-d-focus);
+
+  color-scheme: dark;
 }
 
-/* Custom scrollbars matching theme */
+@layer base {
+  body {
+    background-color: rgb(var(--day-ground));
+    color: rgb(var(--day-ink));
+    font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  h1,
+  h2 {
+    font-family: "Bricolage Grotesque Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  h3,
+  h4,
+  h5,
+  h6 {
+    line-height: 1.15;
+  }
+
+  /* Numbers line up in stats and tables */
+  table,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Accessibility floor: one visible focus style everywhere */
+  :focus-visible {
+    outline: 2px solid rgb(var(--day-focus));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: rgb(var(--day-sun-soft));
+    color: rgb(var(--day-ink));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f7f7f7;
-}
-.dark ::-webkit-scrollbar-track {
-  background: #141414;
+  background: rgb(var(--day-ground));
 }
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d4;
-  border-radius: 3px;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: #333333;
+  background: rgb(var(--day-line));
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a3a3a3;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #444444;
+  background: rgb(var(--day-muted));
 }
