@@ -7,6 +7,7 @@ import { SegmentedControl, SegmentOption } from '../components/common/SegmentedC
 import { TaskRow } from '../components/tasks/TaskRow';
 import { ActualTimePrompt } from '../components/tasks/ActualTimePrompt';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
+import { useDeleteTask } from '../components/tasks/useDeleteTask';
 import { DayArc } from '../components/today/DayArc';
 import { HabitGrid } from '../components/today/HabitGrid';
 import { PlanSummary } from '../components/today/PlanSummary';
@@ -76,6 +77,11 @@ export const DashboardPage: React.FC = () => {
   const [promptKey, setPromptKey] = useState<string | null>(null);
   // The task being edited ("Edit" on a row, or "Add estimates"). A repeating day edits its series.
   const [editTask, setEditTask] = useState<TaskOccurrence | null>(null);
+  // Deleting changes the list and the plan; a repeating task asks first and removes its series.
+  const { requestDelete, dialog: deleteDialog } = useDeleteTask(() => {
+    setActionError(null);
+    refreshToday();
+  }, setActionError);
 
   const fetchPlanner = async () => {
     try {
@@ -355,7 +361,7 @@ export const DashboardPage: React.FC = () => {
                   const key = occurrenceKey(task);
                   return (
                     <React.Fragment key={key}>
-                      <TaskRow id={rowId(task)} task={task} onToggle={handleToggleTask} onEdit={setEditTask} />
+                      <TaskRow id={rowId(task)} task={task} onToggle={handleToggleTask} onEdit={setEditTask} onDelete={requestDelete} />
                       {promptKey === key && task.status === 'completed' && (
                         <ActualTimePrompt
                           task={task}
@@ -449,6 +455,8 @@ export const DashboardPage: React.FC = () => {
         onSaved={refreshToday}
         task={editTask}
       />
+
+      {deleteDialog}
     </div>
   );
 };

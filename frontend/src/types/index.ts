@@ -252,8 +252,15 @@ export interface TriageResult {
 }
 
 /** POST /capture/parse: drafts to review; nothing has been saved yet. */
+/** A draft from /capture/parse; the duplicate fields are not sent back to /tasks. */
+export interface CaptureDraft extends TaskCreatePayload {
+  /** The user already has a task with this title on this day (one-off) or with this repeat rule. */
+  possible_duplicate: boolean;
+  duplicate_task_id: number | null;
+}
+
 export interface CaptureResult {
-  drafts: TaskCreatePayload[];
+  drafts: CaptureDraft[];
   warnings: string[];
   /** "fallback": read without AI (no key, or the AI didn't answer). */
   source: 'llm' | 'fallback';

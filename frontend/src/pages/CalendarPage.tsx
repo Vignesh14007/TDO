@@ -6,6 +6,7 @@ import { Button } from '../components/common/Button';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { ActualTimePrompt } from '../components/tasks/ActualTimePrompt';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
+import { useDeleteTask } from '../components/tasks/useDeleteTask';
 import {
   addDaysISO,
   formatLongDate,
@@ -52,6 +53,7 @@ export const CalendarPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   // The task being edited. A repeating day edits its series.
   const [editingTask, setEditingTask] = useState<TaskOccurrence | null>(null);
+  const { requestDelete, dialog: deleteDialog } = useDeleteTask(() => fetchTasks(), setError);
   // "How long did it take?" under the task just ticked (occurrenceKey).
   const [promptKey, setPromptKey] = useState<string | null>(null);
 
@@ -324,7 +326,7 @@ export const CalendarPage: React.FC = () => {
                 const key = occurrenceKey(t);
                 return (
                   <React.Fragment key={key}>
-                    <TaskRow task={t} onToggle={handleToggleTask} onEdit={setEditingTask} />
+                    <TaskRow task={t} onToggle={handleToggleTask} onEdit={setEditingTask} onDelete={requestDelete} />
                     {promptKey === key && t.status === 'completed' && (
                       <ActualTimePrompt
                         task={t}
@@ -390,6 +392,8 @@ export const CalendarPage: React.FC = () => {
         onSaved={fetchTasks}
         task={editingTask}
       />
+
+      {deleteDialog}
     </div>
   );
 };

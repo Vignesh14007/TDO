@@ -5,9 +5,9 @@ import { Task, TaskOccurrence, TaskSeries } from '../types';
 import { Button } from '../components/common/Button';
 import { Select } from '../components/common/Select';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
-import { Modal } from '../components/common/Modal';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
+import { useDeleteTask } from '../components/tasks/useDeleteTask';
 import { showTriageAgain } from '../components/today/Leftovers';
 import { formatDayMonth, formatShortDate, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
@@ -123,9 +123,8 @@ export const TasksPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  // Delete confirmation for repeating tasks
-  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Delete (a repeating task asks first, then removes its series)
+  const { requestDelete, dialog: deleteDialog } = useDeleteTask(() => fetchTasks(), setError);
 
   const fetchTasks = async () => {
     try {
@@ -193,35 +192,6 @@ export const TasksPage: React.FC = () => {
       fetchTasks();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to update task.'));
-    }
-  };
-
-  const handleDeleteTask = async (task: Task) => {
-    if (task.recurrence !== 'none') {
-      setDeletingTask(task);
-      return;
-    }
-    if (!window.confirm(`Delete "${task.title}"?`)) return;
-    try {
-      await taskService.delete(task.id);
-      fetchTasks();
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to delete task.'));
-    }
-  };
-
-  const confirmDeleteSeries = async () => {
-    if (!deletingTask) return;
-    setDeleting(true);
-    try {
-      await taskService.delete(deletingTask.id);
-      setDeletingTask(null);
-      fetchTasks();
-    } catch (err: unknown) {
-      setDeletingTask(null);
-      setError(getErrorMessage(err, 'Failed to delete task.'));
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -365,7 +335,7 @@ export const TasksPage: React.FC = () => {
                             scheduleLabel={schedule.label}
                             ended={schedule.ended}
                             onEdit={handleOpenEdit}
-                            onDelete={handleDeleteTask}
+                            onDelete={requestDelete}
                           />
                         );
                       })
@@ -375,7 +345,7 @@ export const TasksPage: React.FC = () => {
                           task={task}
                           onToggle={handleToggleTask}
                           onEdit={handleOpenEdit}
-                          onDelete={handleDeleteTask}
+                          onDelete={requestDelete}
                         />
                       ))}
                 </ul>
@@ -393,17 +363,7 @@ export const TasksPage: React.FC = () => {
         categories={knownCategories}
       />
 
-      <Modal isOpen={deletingTask !== null} onClose={() => setDeletingTask(null)} title="Delete this repeating task?">
-        <p className="text-day-md text-day-ink">All its days and their history will be removed.</p>
-        <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-day-line">
-          <Button variant="secondary" onClick={() => setDeletingTask(null)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={confirmDeleteSeries} isLoading={deleting}>
-            Delete task
-          </Button>
-        </div>
-      </Modal>
+      {deleteDialog}
     </div>
   );
 };

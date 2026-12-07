@@ -1,4 +1,4 @@
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -16,10 +16,18 @@ class CaptureIn(BaseModel):
         return v
 
 
+class CaptureDraft(TaskCreate):
+    """A task to create, plus whether the user seems to have it already.
+    The extra fields are ignored if the draft is posted to /tasks as is."""
+
+    possible_duplicate: bool = False
+    duplicate_task_id: Optional[int] = None
+
+
 class CaptureOut(BaseModel):
     """Drafts to review; nothing has been saved."""
 
-    drafts: List[TaskCreate]
+    drafts: List[CaptureDraft]
     warnings: List[str]
     source: Literal["llm", "fallback"]
 

@@ -389,3 +389,74 @@ def test_status_reports_config_without_the_key(client, user_a, monkeypatch):
     res = client.get(f"{API}/capture/status", headers=user_a)
     assert res.json() == {"ai_configured": True, "model": settings.GEMINI_MODEL}
     assert FAKE_KEY not in res.text
+
+
+# --- Parse -> create round trip and duplicates ----------------------------------------------
+
+
+def add_all(client, headers, drafts):
+    """What "Add N tasks" does: POST each draft to /tasks as the review sends it."""
+    return [client.post(f"{API}/tasks", json=d, headers=headers) for d in drafts]
+
+
+@pytest.mark.parametrize("ai", [False, True])
+def test_every_draft_of_the_reported_sentence_can_be_created(client, user_a, monkeypatch, ai):
+    if ai:
+        use_gemini(
+            monkeypatch,
+            lambda r: gemini_reply(
+                [
+                    {"title": "Gym", "task_date": "2026-12-09", "priority": "medium", "category": "fitness",
+                     "recurrence": "weekly", "recurrence_days_list": ["monday", "wednesday", "friday"]},
+                    {"title": "Read 20 pages", "task_date": "2026-12-09", "priority": "medium", "category": "study",
+                     "recurrence": "daily"},
+                    {"title": "DBMS assignment", "task_date": "2026-12-11", "priority": "high", "category": "study",
+                     "duration": 120, "recurrence": "none", "recurrence_days_list": None, "due_date": None},
+                ]
+            ),
+        )
+    drafts = parse(client, user_a, EXAMPLE_2).json()["drafts"]
+    assert [d["title"] for d in drafts] == ["Gym", "Read 20 pages", "DBMS assignment"]
+
+    results = add_all(client, user_a, drafts)
+    assert [r.status_code for r in results] == [201, 201, 201], [r.text for r in results]
+    dbms = results[2].json()
+    assert (dbms["task_date"], dbms["priority"], dbms["duration"], dbms["recurrence"]) == ("2026-12-11", "high", 120, "none")
+    listed = client.get(f"{API}/tasks", params={"limit": 50}, headers=user_a).json()
+    # The list shows each day of a repeating task, so compare distinct titles.
+    assert {t["title"] for t in listed} == {"DBMS assignment", "Gym", "Read 20 pages"}
+
+
+def test_capturing_the_same_note_again_marks_every_draft_as_a_duplicate(client, user_a, user_b):
+    first = parse(client, user_a, EXAMPLE_2).json()["drafts"]
+    assert not any(d["possible_duplicate"] for d in first)
+    assert all(d["duplicate_task_id"] is None for d in first)
+    created = [r.json()["id"] for r in add_all(client, user_a, first)]
+
+    again = parse(client, user_a, EXAMPLE_2).json()["drafts"]
+    assert [d["possible_duplicate"] for d in again] == [True, True, True]
+    assert [d["duplicate_task_id"] for d in again] == created
+
+    # Another user's tasks never count.
+    assert not any(d["possible_duplicate"] for d in parse(client, user_b, EXAMPLE_2).json()["drafts"])
+
+
+def test_duplicate_rules(client, user_a):
+    def make(**task):
+        res = client.post(f"{API}/tasks", json={"task_date": "2026-12-09", **task}, headers=user_a)
+        assert res.status_code == 201, res.text
+        return res.json()["id"]
+
+    one_off = make(title="  dbms ASSIGNMENT ", task_date="2026-12-11")  # trimmed, any case
+    make(title="Gym", recurrence="weekly", recurrence_days=1 | 16)  # Mon, Fri: a different rule
+    cancelled = make(title="Read 20 pages", recurrence="daily")
+    client.put(f"{API}/tasks/{cancelled}", json={"status": "cancelled"}, headers=user_a)
+
+    drafts = parse(client, user_a, EXAMPLE_2).json()["drafts"]
+    marks = {d["title"]: (d["possible_duplicate"], d["duplicate_task_id"]) for d in drafts}
+    assert marks == {"Gym": (False, None), "Read 20 pages": (False, None), "DBMS assignment": (True, one_off)}
+
+    # A one-off on another day is not the same task; a repeating one matches whatever day it started.
+    assert parse(client, user_a, "DBMS assignment thursday").json()["drafts"][0]["possible_duplicate"] is False
+    make(title="Stretch", task_date="2026-12-01", recurrence="daily")
+    assert parse(client, user_a, "stretch daily").json()["drafts"][0]["possible_duplicate"] is True

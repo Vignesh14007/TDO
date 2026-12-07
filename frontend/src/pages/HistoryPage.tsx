@@ -6,6 +6,7 @@ import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { useDeleteTask } from '../components/tasks/useDeleteTask';
 import { addDaysISO, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
@@ -66,6 +67,8 @@ export const HistoryPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Deleting reloads from the first page so counts and the summary stay right.
+  const { requestDelete, dialog: deleteDialog } = useDeleteTask(() => fetchFirstPage(), setError);
   const [knownCategories, setKnownCategories] = useState<string[]>([]);
 
   // Ignore responses from queries that have since changed.
@@ -273,7 +276,7 @@ export const HistoryPage: React.FC = () => {
                 </h2>
                 <ul className="bg-day-surface border border-day-line rounded-container overflow-hidden divide-y divide-day-line">
                   {group.tasks.map((task) => (
-                    <TaskRow key={occurrenceKey(task)} task={task} onToggle={handleToggleTask} />
+                    <TaskRow key={occurrenceKey(task)} task={task} onToggle={handleToggleTask} onDelete={requestDelete} />
                   ))}
                 </ul>
               </section>
@@ -289,6 +292,8 @@ export const HistoryPage: React.FC = () => {
           )}
         </div>
       )}
+
+      {deleteDialog}
     </div>
   );
 };

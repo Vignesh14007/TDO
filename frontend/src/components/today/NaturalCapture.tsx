@@ -4,7 +4,7 @@ import { captureService, taskService } from '../../services/api';
 import { CaptureResult, Priority, TaskCreatePayload } from '../../types';
 import { Button } from '../common/Button';
 import { SegmentedControl, SegmentOption } from '../common/SegmentedControl';
-import { formatShortDate } from '../../utils/date';
+import { formatShortDate, toLocalISODate } from '../../utils/date';
 import { getErrorMessage } from '../../utils/errors';
 import { describeRecurrence } from '../../utils/recurrence';
 
@@ -23,6 +23,10 @@ const tasksWord = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 interface DraftRow {
   key: number;
   draft: TaskCreatePayload;
+  /** Added by "Add"; a likely duplicate starts unticked. */
+  checked: boolean;
+  /** The user already has this task (same title and day, or same repeat rule). */
+  duplicate: boolean;
   /** Why creating it failed, after "Add". */
   error?: string;
 }
@@ -78,7 +82,15 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
     setAdded(null);
     try {
       const res = await captureService.parse(note);
-      setRows(res.data.drafts.map((draft) => ({ key: nextKey.current++, draft })));
+      setRows(
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        res.data.drafts.map(({ possible_duplicate, duplicate_task_id, ...draft }) => ({
+          key: nextKey.current++,
+          draft,
+          checked: !possible_duplicate,
+          duplicate: possible_duplicate,
+        }))
+      );
       setWarnings(res.data.warnings);
       setSource(res.data.source);
       // Move to the review so keyboard and screen reader users land on the result.
@@ -92,6 +104,9 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
 
   const update = (key: number, patch: Partial<TaskCreatePayload>) =>
     setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, ...patch }, error: undefined } : r)) ?? rs);
+
+  const toggle = (key: number) =>
+    setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, checked: !r.checked } : r)) ?? rs);
 
   const remove = (key: number) => {
     setRows((rs) => rs?.filter((r) => r.key !== key) ?? rs);
@@ -107,31 +122,41 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
   };
 
   const addAll = async () => {
-    if (!rows || rows.length === 0 || adding) return;
+    const chosen = rows?.filter((r) => r.checked) ?? [];
+    if (chosen.length === 0 || adding) return;
     setAdding(true);
     setAdded(null);
     const failed: DraftRow[] = [];
-    let created = 0;
-    for (const row of rows) {
+    const created: TaskCreatePayload[] = [];
+    // One at a time; a failure never stops the rest and never goes unreported.
+    for (const row of chosen) {
+      const payload = { ...row.draft, title: row.draft.title.trim() };
       try {
-        await taskService.create({ ...row.draft, title: row.draft.title.trim() });
-        created += 1;
+        await taskService.create(payload);
+        created.push(payload);
       } catch (err: unknown) {
         failed.push({ ...row, error: getErrorMessage(err, 'Failed to add this task.') });
       }
     }
     setAdding(false);
-    if (created > 0) {
-      setAdded(`Added ${tasksWord(created)}.`);
-      onAdded();
-    }
+    if (created.length > 0) onAdded();
+
     if (failed.length === 0) {
+      // Today lists only today's tasks: say where the others went.
+      const today = toLocalISODate();
+      const elsewhere = created
+        .filter((t) => (t.recurrence ?? 'none') === 'none' && t.task_date !== today)
+        .map((t) => `${t.title} is on ${formatShortDate(t.task_date)}.`);
+      setAdded([`Added ${tasksWord(created.length)}.`, ...elsewhere].join(' '));
       setRows(null);
       setWarnings([]);
       setText('');
       textRef.current?.focus();
     } else {
+      const fix = failed.length === 1 ? 'Fix the one below' : 'Fix the ones below';
+      setAdded(`Added ${created.length} of ${tasksWord(chosen.length)}. ${fix} and try again.`);
       setRows(failed);
+      setTimeout(() => reviewRef.current?.focus(), 0);
     }
   };
 
@@ -141,6 +166,8 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
       read();
     }
   };
+
+  const checkedCount = rows?.filter((r) => r.checked).length ?? 0;
 
   const field =
     'h-9 px-2.5 text-day-sm bg-day-surface text-day-ink border border-day-line rounded-control focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface';
@@ -232,6 +259,17 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
                 return (
                   <li key={row.key} className="py-3" aria-label={`Draft ${n}: ${d.title}`}>
                     <div className="flex items-start gap-2">
+                      <span className="shrink-0 w-9 h-9 inline-flex items-center justify-center">
+                        <input
+                          id={`draft-add-${row.key}`}
+                          type="checkbox"
+                          checked={row.checked}
+                          onChange={() => toggle(row.key)}
+                          aria-label={`Add draft ${n}`}
+                          aria-describedby={row.duplicate ? `draft-duplicate-${row.key}` : undefined}
+                          className="w-4 h-4 accent-[rgb(var(--day-sun))] focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface"
+                        />
+                      </span>
                       <div className="min-w-0 flex-1 space-y-2">
                         <label className="sr-only" htmlFor={`draft-title-${row.key}`}>
                           Title of draft {n}
@@ -302,6 +340,11 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
                             ))}
                           </p>
                         )}
+                        {row.duplicate && (
+                          <p id={`draft-duplicate-${row.key}`} className="text-day-sm text-day-muted">
+                            You already have this task.
+                          </p>
+                        )}
                         {row.error && (
                           <p id={`draft-error-${row.key}`} role="alert" className="text-day-sm text-day-danger">
                             {row.error}
@@ -330,9 +373,9 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
                 type="button"
                 onClick={addAll}
                 isLoading={adding}
-                disabled={rows.some((r) => !r.draft.title.trim())}
+                disabled={checkedCount === 0 || rows.some((r) => r.checked && !r.draft.title.trim())}
               >
-                Add {tasksWord(rows.length)}
+                Add {tasksWord(checkedCount)}
               </Button>
             )}
             <Button type="button" variant="ghost" onClick={cancel}>
