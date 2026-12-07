@@ -15,6 +15,9 @@ import {
   GoalUpdatePayload,
   HistoryPeriod,
   PlannerToday,
+  TriageDecision,
+  TriageList,
+  TriageResult,
 } from '../types';
 
 const api = axios.create({
@@ -116,6 +119,10 @@ export const plannerService = {
   /** Move pending one-off tasks to another day, all or nothing. */
   move: (taskIds: number[], toDate: string) =>
     api.post<Task[]>('/planner/move', { task_ids: taskIds, to_date: toDate }),
+  /** Leftovers: pending one-off tasks dated before today. */
+  triage: () => api.get<TriageList>('/planner/triage'),
+  /** Apply triage decisions, all or nothing; returns the updated tasks and today's plan. */
+  decide: (decisions: TriageDecision[]) => api.post<TriageResult>('/planner/triage', { decisions }),
 };
 
 export const dashboardService = {

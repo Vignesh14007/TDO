@@ -8,6 +8,7 @@ import { SegmentedControl, SegmentOption } from '../components/common/SegmentedC
 import { Modal } from '../components/common/Modal';
 import { TaskRow } from '../components/tasks/TaskRow';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
+import { showTriageAgain } from '../components/today/Leftovers';
 import { formatDayMonth, formatShortDate, relativeDayLabel, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
@@ -328,20 +329,31 @@ export const TasksPage: React.FC = () => {
             const headingId = `group-${group.key}`;
             return (
               <section key={group.key} aria-labelledby={headingId}>
-                <h2
-                  id={headingId}
-                  className={`font-display text-day-md font-semibold mb-2 px-1 flex items-baseline gap-2 ${
-                    group.kind === 'days' && group.overdue ? 'text-day-danger' : 'text-day-ink'
-                  }`}
-                >
-                  {group.label}
+                <div className="mb-2 px-1 flex flex-wrap items-center justify-between gap-x-4">
+                  <h2
+                    id={headingId}
+                    className={`font-display text-day-md font-semibold flex items-baseline gap-2 ${
+                      group.kind === 'days' && group.overdue ? 'text-day-danger' : 'text-day-ink'
+                    }`}
+                  >
+                    {group.label}
+                    {group.kind === 'days' && group.overdue && (
+                      <span className="font-sans text-day-sm font-medium">
+                        {group.tasks.length}
+                        <span className="sr-only"> tasks</span>
+                      </span>
+                    )}
+                  </h2>
                   {group.kind === 'days' && group.overdue && (
-                    <span className="font-sans text-day-sm font-medium">
-                      {group.tasks.length}
-                      <span className="sr-only"> tasks</span>
-                    </span>
+                    <a
+                      href="#today"
+                      onClick={showTriageAgain}
+                      className="inline-flex items-center h-8 px-3 -mr-3 rounded-control text-day-sm font-medium text-day-ink hover:bg-day-raised transition-colors"
+                    >
+                      Sort leftovers
+                    </a>
                   )}
-                </h2>
+                </div>
                 <ul className="bg-day-surface border border-day-line rounded-container overflow-hidden divide-y divide-day-line">
                   {group.kind === 'repeating'
                     ? group.series.map((s) => {

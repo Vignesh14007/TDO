@@ -10,6 +10,7 @@ import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import { DayArc } from '../components/today/DayArc';
 import { HabitGrid } from '../components/today/HabitGrid';
 import { PlanSummary } from '../components/today/PlanSummary';
+import { Leftovers } from '../components/today/Leftovers';
 import { formatLongDate, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
@@ -267,6 +268,16 @@ export const DashboardPage: React.FC = () => {
 
         {/* Today's tasks */}
         <section aria-labelledby="today-tasks-heading" className="xl:col-start-1 xl:row-start-2">
+          {/* Morning triage: leftovers from earlier days, above today's list */}
+          <Leftovers
+            today={planner?.date ?? toLocalISODate(new Date())}
+            planner={planner}
+            onPlanner={(plan) => {
+              setPlanner(plan);
+              fetchDashboard(true);
+            }}
+            onChanged={refreshToday}
+          />
           <h2 id="today-tasks-heading" className="sr-only">
             Today’s tasks
           </h2>

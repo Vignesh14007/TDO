@@ -220,3 +220,33 @@ export interface PlannerToday {
     by_category: CategoryEstimationFactor[];
   };
 }
+
+/** A leftover: a pending one-off task dated before today (GET /planner/triage). */
+export interface TriageItem extends Task {
+  days_overdue: number;
+  /** Estimate x the user's factor; null without an estimate. */
+  adjusted_minutes: number | null;
+}
+
+export interface TriageList {
+  /** Oldest first, at most 20. */
+  items: TriageItem[];
+  total_count: number;
+}
+
+export type TriageAction = 'today' | 'move' | 'shrink' | 'drop';
+
+export interface TriageDecision {
+  task_id: number;
+  action: TriageAction;
+  /** move only: a day after today. */
+  to_date?: string;
+  /** shrink only: the new, smaller estimate. */
+  duration?: number;
+}
+
+export interface TriageResult {
+  updated: Task[];
+  /** Today's plan after the decisions. */
+  planner: PlannerToday;
+}
