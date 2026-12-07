@@ -18,6 +18,7 @@ import {
   TriageDecision,
   TriageList,
   TriageResult,
+  CaptureResult,
 } from '../types';
 
 const api = axios.create({
@@ -123,6 +124,11 @@ export const plannerService = {
   triage: () => api.get<TriageList>('/planner/triage'),
   /** Apply triage decisions, all or nothing; returns the updated tasks and today's plan. */
   decide: (decisions: TriageDecision[]) => api.post<TriageResult>('/planner/triage', { decisions }),
+};
+
+export const captureService = {
+  /** Read a typed note into task drafts. Saves nothing. */
+  parse: (text: string) => api.post<CaptureResult>('/capture/parse', { text }),
 };
 
 export const dashboardService = {

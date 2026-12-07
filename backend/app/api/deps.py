@@ -51,13 +51,22 @@ def get_current_user(
     return user
 
 
+def resolve_timezone(x_timezone: Optional[str]) -> ZoneInfo:
+    """The client's timezone (X-Timezone header), defaulting to Asia/Kolkata."""
+    try:
+        return ZoneInfo(x_timezone) if x_timezone else ZoneInfo("Asia/Kolkata")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("Asia/Kolkata")
+
+
+def get_user_timezone(x_timezone: Optional[str] = Header(None)) -> str:
+    """IANA name of the client's timezone, e.g. "Asia/Kolkata"."""
+    return resolve_timezone(x_timezone).key
+
+
 def get_user_now(x_timezone: Optional[str] = Header(None)) -> datetime:
     """Return the current aware datetime in the client's timezone (X-Timezone header), defaulting to Asia/Kolkata."""
-    try:
-        tz = ZoneInfo(x_timezone) if x_timezone else ZoneInfo("Asia/Kolkata")
-    except (ZoneInfoNotFoundError, ValueError):
-        tz = ZoneInfo("Asia/Kolkata")
-    return datetime.now(tz)
+    return datetime.now(resolve_timezone(x_timezone))
 
 
 def get_user_today(x_timezone: Optional[str] = Header(None)) -> date:

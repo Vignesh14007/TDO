@@ -250,3 +250,11 @@ export interface TriageResult {
   /** Today's plan after the decisions. */
   planner: PlannerToday;
 }
+
+/** POST /capture/parse: drafts to review; nothing has been saved yet. */
+export interface CaptureResult {
+  drafts: TaskCreatePayload[];
+  warnings: string[];
+  /** "fallback": read without AI (no key, or the AI didn't answer). */
+  source: 'llm' | 'fallback';
+}

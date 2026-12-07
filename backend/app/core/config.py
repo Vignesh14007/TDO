@@ -1,4 +1,4 @@
-from typing import Annotated, List, Union
+from typing import Annotated, List, Optional, Union
 from pydantic import AnyHttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     SECRET_KEY: str 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     ALGORITHM: str = "HS256"
+
+    # Natural-language capture (Gemini free tier). No key: the offline parser is used.
+    GEMINI_API_KEY: Optional[str] = None
+    # gemini-2.5-flash-lite is closed to new API keys (404), so default to its successor.
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    LLM_TIMEOUT_SECONDS: float = 10
 
     # PostgreSQL Database URL
     DATABASE_URL: str

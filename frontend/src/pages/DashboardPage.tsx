@@ -11,6 +11,7 @@ import { DayArc } from '../components/today/DayArc';
 import { HabitGrid } from '../components/today/HabitGrid';
 import { PlanSummary } from '../components/today/PlanSummary';
 import { Leftovers } from '../components/today/Leftovers';
+import { NaturalCapture } from '../components/today/NaturalCapture';
 import { formatLongDate, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
@@ -65,6 +66,8 @@ export const DashboardPage: React.FC = () => {
 
   // "More options" modal
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // "Type naturally": a free-text note read into task drafts
+  const [natural, setNatural] = useState(false);
 
   // Planner: will today fit? Kept on screen while it refreshes.
   const [planner, setPlanner] = useState<PlannerToday | null>(null);
@@ -282,6 +285,17 @@ export const DashboardPage: React.FC = () => {
             Today’s tasks
           </h2>
           <div className="bg-day-surface border border-day-line rounded-container overflow-hidden">
+            {natural ? (
+              <div className="p-3 sm:p-4 border-b border-day-line">
+                <NaturalCapture
+                  onAdded={refreshToday}
+                  onSwitchMode={() => {
+                    setNatural(false);
+                    setTimeout(() => quickInputRef.current?.focus(), 0);
+                  }}
+                />
+              </div>
+            ) : (
             <form onSubmit={handleQuickAdd} className="p-3 sm:p-4 border-b border-day-line">
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <label htmlFor="today-quick-add" className="sr-only">
@@ -309,6 +323,15 @@ export const DashboardPage: React.FC = () => {
                   <Button type="button" variant="ghost" onClick={() => setIsModalOpen(true)} className="shrink-0">
                     More options
                   </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-pressed={false}
+                    onClick={() => setNatural(true)}
+                    className="shrink-0"
+                  >
+                    Type naturally
+                  </Button>
                 </div>
               </div>
               {quickError && (
@@ -317,6 +340,7 @@ export const DashboardPage: React.FC = () => {
                 </p>
               )}
             </form>
+            )}
 
             {tasks.length === 0 ? (
               <div className="py-10 px-6 text-center">

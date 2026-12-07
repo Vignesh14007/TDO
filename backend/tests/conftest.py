@@ -4,6 +4,8 @@ import os
 os.environ["SECRET_KEY"] = "t" * 64
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["ENVIRONMENT"] = "test"
+# Never call a real LLM from tests, whatever the local .env holds.
+os.environ["GEMINI_API_KEY"] = ""
 
 import itertools  # noqa: E402
 
