@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1 import auth, users, goals, tasks, dashboard, streaks, history, analytics
+from app.api.v1 import auth, users, goals, tasks, dashboard, streaks, history, analytics, planner
 
 api_router = APIRouter()
 
@@ -11,3 +11,4 @@ api_router.include_router(dashboard.router, prefix="/dashboard", tags=["Dashboar
 api_router.include_router(streaks.router, prefix="/streaks", tags=["Streaks"])
 api_router.include_router(history.router, prefix="/history", tags=["History"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["Analytics"])
+api_router.include_router(planner.router, prefix="/planner", tags=["Planner"])

@@ -30,6 +30,9 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     password: Optional[str] = Field(None, min_length=8, max_length=128)
     current_password: Optional[str] = None
+    # Planning day window, minutes since local midnight. Checked together in the route.
+    day_start_minute: Optional[int] = Field(None, ge=0, le=1440)
+    day_end_minute: Optional[int] = Field(None, ge=0, le=1440)
 
     @field_validator("password")
     @classmethod
@@ -42,6 +45,8 @@ class UserUpdate(BaseModel):
 class UserOut(UserBase):
     id: int
     is_active: bool
+    day_start_minute: int = 360
+    day_end_minute: int = 1440
     created_at: datetime
     updated_at: datetime
 

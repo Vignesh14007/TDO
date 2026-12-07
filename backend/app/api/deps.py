@@ -51,10 +51,15 @@ def get_current_user(
     return user
 
 
-def get_user_today(x_timezone: Optional[str] = Header(None)) -> date:
-    """Return today's date in the client's timezone (X-Timezone header), defaulting to Asia/Kolkata."""
+def get_user_now(x_timezone: Optional[str] = Header(None)) -> datetime:
+    """Return the current aware datetime in the client's timezone (X-Timezone header), defaulting to Asia/Kolkata."""
     try:
         tz = ZoneInfo(x_timezone) if x_timezone else ZoneInfo("Asia/Kolkata")
     except (ZoneInfoNotFoundError, ValueError):
         tz = ZoneInfo("Asia/Kolkata")
-    return datetime.now(tz).date()
+    return datetime.now(tz)
+
+
+def get_user_today(x_timezone: Optional[str] = Header(None)) -> date:
+    """Return today's date in the client's timezone (see get_user_now)."""
+    return get_user_now(x_timezone).date()
