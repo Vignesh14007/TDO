@@ -6,6 +6,9 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["ENVIRONMENT"] = "test"
 # Never call a real LLM from tests, whatever the local .env holds.
 os.environ["GEMINI_API_KEY"] = ""
+# Rate-limit tests need the limiter on and proxy headers untrusted, whatever the shell or .env says.
+os.environ["RATE_LIMIT_ENABLED"] = "true"
+os.environ["TRUST_PROXY_HEADERS"] = "false"
 
 import itertools  # noqa: E402
 

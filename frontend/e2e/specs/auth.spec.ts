@@ -1,5 +1,5 @@
 import { test, expect, waitForToday } from '../support/fixtures';
-import { API_URL, DEFAULT_PASSWORD, registerAccount, uniqueEmail } from '../support/api';
+import { DEFAULT_PASSWORD, registerAccount, uniqueEmail } from '../support/api';
 import type { Page } from '@playwright/test';
 
 async function openRegister(page: Page) {
@@ -111,20 +111,8 @@ test.describe('Auth', () => {
     await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
   });
 
-  test('login rate limit cannot be bypassed with a spoofed client-IP header', async ({ account }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'API-level check, run once');
-    // 8 wrong-password attempts from this machine, each claiming a different client IP.
-    const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      const res = await account.ctx.post(`${API_URL}/auth/login`, {
-        headers: { 'True-Client-IP': `203.0.113.${i + 1}` },
-        data: { email: account.user.email, password: `wrong-guess-${i}` },
-      });
-      statuses.push(res.status());
-    }
-    // 5/minute per client: attempts after the 5th must be refused.
-    expect(statuses.slice(5), `statuses: ${statuses.join(',')}`).toEqual([429, 429, 429]);
-  });
+  // BUG-01 (spoofed client-IP headers bypass the login limit) is covered by backend/tests/test_rate_limit.py:
+  // this suite runs against a backend with RATE_LIMIT_ENABLED=false, so it can't check the limiter.
 
   test('show / hide password toggles the field type', async ({ page }) => {
     await page.goto('/');

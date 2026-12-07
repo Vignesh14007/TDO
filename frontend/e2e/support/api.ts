@@ -43,15 +43,6 @@ export function weekdayIndex(iso: string): number {
   return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
 }
 
-let seq = 0;
-/** A unique fake client IP. TEST-ONLY workaround: the backend rate-limits register/login
- *  to 5/min per IP and trusts the client-supplied True-Client-IP header (see BUG_REPORT). */
-export function fakeIp(): string {
-  seq += 1;
-  const r = () => Math.floor(Math.random() * 250) + 1;
-  return `10.${r()}.${(process.pid + seq) % 250}.${r()}`;
-}
-
 export function uniqueEmail(): string {
   return `qa+${Date.now()}${Math.floor(Math.random() * 1e6)}@example.com`;
 }
@@ -148,7 +139,7 @@ export async function registerAccount(tz = 'Asia/Kolkata', name = 'QA Tester'): 
   const ctx = await request.newContext();
   const email = uniqueEmail();
   const res = await ctx.post(`${API_URL}/auth/register`, {
-    headers: { 'True-Client-IP': fakeIp(), 'X-Timezone': tz },
+    headers: { 'X-Timezone': tz },
     data: { email, name, password: DEFAULT_PASSWORD },
   });
   const body = await json<{ user: ApiUser; token: { access_token: string } }>(res, 'register');

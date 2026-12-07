@@ -50,6 +50,8 @@ Adding tasks is easy; seeing that the day can't hold them is not. People plan mo
 - Per-user ownership checks on every task, goal and profile request
 - Current password required to change email or password
 - Rate limiting on login and register (5 requests per minute per IP) and on natural-language capture (10 per minute per user)
+- The client IP for rate limiting comes from the socket address only, unless `TRUST_PROXY_HEADERS=true` (set in `render.yaml` for production behind Cloudflare). Then it is `CF-Connecting-IP`, which Cloudflare overwrites, falling back to the last `X-Forwarded-For` entry. `True-Client-IP` is never trusted, so clients can't reset their limit by spoofing headers
+- `RATE_LIMIT_ENABLED=false` turns the limiter off for local end-to-end runs only; the server refuses to start with it in production
 - LLM output is treated as untrusted input: every draft is validated with the same schema as a manual task, and the parse endpoint never writes to the database
 - The Gemini key is sent in a request header, never in a URL, and is never logged
 - Security headers on every response (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
@@ -143,6 +145,8 @@ Create a `.env` file in `backend/` (see `backend/.env.example`) with your own va
 | `ENVIRONMENT` | `development` (default) or `production` |
 | `GEMINI_API_KEY` | Optional. Google AI Studio key for natural-language capture; without it the offline parser is used |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-3.5-flash-lite` |
+| `TRUST_PROXY_HEADERS` | `false` (default). Set to `true` only behind Cloudflare, to rate-limit by `CF-Connecting-IP` |
+| `RATE_LIMIT_ENABLED` | `true` (default). Set `false` only on the uvicorn command for e2e runs, never in `.env`; refused in production |
 
 ```text
 SECRET_KEY=<output of openssl rand -hex 32>
@@ -173,6 +177,19 @@ npm run dev
 Frontend runs at http://localhost:5173
 
 Optional: set `VITE_API_URL` (e.g. in `frontend/.env`) to point the frontend at a different backend. It defaults to `http://127.0.0.1:8000/api/v1`.
+
+### End-to-end tests
+
+The Playwright suite registers a fresh account per test, far more than the 5/min register limit allows, so run its backend with the limiter off. Set the variable on the command only, never in `.env`:
+
+```bash
+cd TDO/frontend
+npm run e2e:backend   # = cd ../backend && RATE_LIMIT_ENABLED=false uvicorn app.main:app --port 8000 (venv active)
+npm run dev           # second terminal
+npm run e2e           # third terminal
+```
+
+The rate limit itself is tested in `backend/tests/test_rate_limit.py`.
 
 > Never commit `.env` files, database passwords, or secret keys.
 

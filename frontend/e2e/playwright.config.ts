@@ -2,9 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * TDO end-to-end suite. Runs against the LOCAL dev servers:
- *   backend  http://127.0.0.1:8000  (uvicorn app.main:app)
+ *   backend  http://127.0.0.1:8000  (`npm run e2e:backend`, i.e. RATE_LIMIT_ENABLED=false uvicorn app.main:app --port 8000)
  *   frontend http://localhost:5173   (vite)
- * Start both before `npm run e2e`. Every test registers its own fresh account.
+ * Start both before `npm run e2e`. The backend must run with RATE_LIMIT_ENABLED=false, set on the
+ * uvicorn command only (never in .env): every test registers its own fresh account, hundreds from
+ * one IP, which the 5/min login/register limit would refuse.
  */
 export default defineConfig({
   testDir: './specs',

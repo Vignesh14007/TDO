@@ -3,22 +3,29 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from starlette.requests import Request
 
+from app.core.config import settings
+
 
 def get_client_ip(request: Request) -> str:
-    """Client IP behind Render + Cloudflare, using headers the proxies set rather than the client.
+    """The client IP used as the rate-limit key.
 
-    Order: True-Client-IP, CF-Connecting-IP, last X-Forwarded-For value
-    (proxies append, so the last entry is the one added by the nearest proxy), socket address.
+    With TRUST_PROXY_HEADERS off (local, dev, tests) only the socket address counts: every
+    forwarding header is client-controlled there and would let anyone reset their limit.
+
+    With it on (production: Cloudflare in front of Render), CF-Connecting-IP, which Cloudflare
+    overwrites so clients can't spoof it; then the last X-Forwarded-For entry (proxies append,
+    so the last one comes from the nearest proxy); then the socket address.
+    True-Client-IP is never trusted: a client can send it straight through.
     """
-    for header in ("true-client-ip", "cf-connecting-ip"):
-        value = (request.headers.get(header) or "").strip()
+    if settings.TRUST_PROXY_HEADERS:
+        value = (request.headers.get("cf-connecting-ip") or "").strip()
         if value:
             return value
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        last = forwarded_for.split(",")[-1].strip()
-        if last:
-            return last
+        forwarded_for = request.headers.get("x-forwarded-for")
+        if forwarded_for:
+            last = forwarded_for.split(",")[-1].strip()
+            if last:
+                return last
     return get_remote_address(request)
 
 
@@ -27,8 +34,6 @@ def get_user_or_ip(request: Request) -> str:
 
     Only reads the token; the endpoint's own auth dependency still rejects bad ones.
     """
-    from app.core.config import settings
-
     auth = request.headers.get("authorization") or ""
     if auth.lower().startswith("bearer "):
         try:
@@ -40,4 +45,4 @@ def get_user_or_ip(request: Request) -> str:
     return get_client_ip(request)
 
 
-limiter = Limiter(key_func=get_client_ip)
+limiter = Limiter(key_func=get_client_ip, enabled=settings.RATE_LIMIT_ENABLED)

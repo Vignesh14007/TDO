@@ -1,5 +1,5 @@
 import { test as base, expect, Page, TestInfo } from '@playwright/test';
-import { Api, API_URL, fakeIp, registerAccount } from './api';
+import { Api, API_URL, registerAccount } from './api';
 
 /* ------------------------------------------------------------------ */
 /* Console / network guard (test case 16)                              */
@@ -96,8 +96,6 @@ export const test = base.extend<Fixtures>({
     async ({ page }, use, testInfo) => {
       const g = new Guard();
       g.attach(page);
-      // Spread the UI's own register/login calls over fake IPs (5/min limit per IP).
-      await page.context().setExtraHTTPHeaders({ 'True-Client-IP': fakeIp() });
       await use(g);
       const bad = g.unexpected();
       if (bad.length > 0) {

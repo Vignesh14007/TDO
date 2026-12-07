@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     LLM_TIMEOUT_SECONDS: float = 10
 
+    # Rate limiting. Read the client IP from proxy headers only behind a proxy that sets them
+    # (Cloudflare in front of Render). Off by default so clients can't spoof their IP locally.
+    TRUST_PROXY_HEADERS: bool = False
+    # Turn off only for local e2e runs (env var on the uvicorn command). Refused in production.
+    RATE_LIMIT_ENABLED: bool = True
+
     # PostgreSQL Database URL
     DATABASE_URL: str
 
@@ -61,6 +67,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECRET_KEY is too weak for production. Generate one with: openssl rand -hex 32"
             )
+        if self.ENVIRONMENT == "production" and not self.RATE_LIMIT_ENABLED:
+            raise ValueError("RATE_LIMIT_ENABLED must be true in production.")
         return self
 
     model_config = SettingsConfigDict(

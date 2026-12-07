@@ -15,11 +15,23 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** The cached user, or null if missing or corrupt. A corrupt value is removed; with a token,
+ *  initAuth re-fetches /users/me, otherwise the app starts signed out. */
+function readCachedUser(): User | null {
+  const cached = localStorage.getItem('tdo_user');
+  if (!cached) return null;
+  try {
+    const parsed: unknown = JSON.parse(cached);
+    if (parsed && typeof parsed === 'object') return parsed as User;
+  } catch {
+    // fall through
+  }
+  localStorage.removeItem('tdo_user');
+  return null;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const cached = localStorage.getItem('tdo_user');
-    return cached ? JSON.parse(cached) : null;
-  });
+  const [user, setUser] = useState<User | null>(readCachedUser);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('tdo_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
