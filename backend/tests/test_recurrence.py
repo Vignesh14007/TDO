@@ -271,3 +271,37 @@ def test_series_filters_and_ownership(client, user_a, user_b, today):
     assert titles({"category": "study"}) == ["Read"]
     assert titles({"goal_id": goal["id"]}) == ["Read"]
     assert len(titles({})) == 2
+
+
+def test_editing_a_repeating_task_from_one_of_its_days(client, user_a, db_session, today):
+    """Edit on a repeating day opens its series; saving sends the whole form (TaskFormModal's payload)."""
+    task = create(client, user_a, title="Run", recurrence="weekly", recurrence_days=MON | WED, task_date="2026-12-07")
+    client.post(f"{API}/tasks/{task['id']}/complete", params={"date": "2026-12-09"}, headers=user_a)
+    occurrence = next(
+        o for o in client.get(f"{API}/tasks", params={"date": "2026-12-09"}, headers=user_a).json() if o["id"] == task["id"]
+    )
+    assert occurrence["task_date"] == "2026-12-07"  # the form is filled with the series, not the day
+
+    payload = {
+        "title": "Run 5k", "description": None, "task_date": occurrence["task_date"], "due_date": None,
+        "priority": "high", "category": "Fitness", "duration": 30, "goal_id": None,
+        "recurrence": "weekly", "recurrence_days": MON | WED | FRI, "recurrence_end_date": None,
+    }
+    res = client.put(f"{API}/tasks/{task['id']}", json=payload, headers=user_a)
+    assert res.status_code == 200, res.text
+    assert (res.json()["title"], res.json()["recurrence_days"], res.json()["category"]) == ("Run 5k", MON | WED | FRI, "fitness")
+    assert completion_dates(db_session) == ["2026-12-09"]  # the day already done is kept
+
+
+def test_editing_a_one_off_task_with_the_full_form(client, user_a):
+    task = create(client, user_a, title="Report", due_date="2026-12-10")
+    payload = {
+        "title": "Report v2", "description": "draft", "task_date": "2026-12-08", "due_date": "2026-12-10",
+        "priority": "low", "category": "Work", "duration": 45, "goal_id": None,
+        "recurrence": "none", "recurrence_days": None, "recurrence_end_date": None,
+    }
+    res = client.put(f"{API}/tasks/{task['id']}", json=payload, headers=user_a)
+    assert res.status_code == 200, res.text
+    assert {k: res.json()[k] for k in ("title", "task_date", "priority", "duration")} == {
+        "title": "Report v2", "task_date": "2026-12-08", "priority": "low", "duration": 45,
+    }

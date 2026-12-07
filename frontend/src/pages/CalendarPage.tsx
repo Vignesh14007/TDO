@@ -50,6 +50,8 @@ export const CalendarPage: React.FC = () => {
   const [quickError, setQuickError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // The task being edited. A repeating day edits its series.
+  const [editingTask, setEditingTask] = useState<TaskOccurrence | null>(null);
   // "How long did it take?" under the task just ticked (occurrenceKey).
   const [promptKey, setPromptKey] = useState<string | null>(null);
 
@@ -322,7 +324,7 @@ export const CalendarPage: React.FC = () => {
                 const key = occurrenceKey(t);
                 return (
                   <React.Fragment key={key}>
-                    <TaskRow task={t} onToggle={handleToggleTask} />
+                    <TaskRow task={t} onToggle={handleToggleTask} onEdit={setEditingTask} />
                     {promptKey === key && t.status === 'completed' && (
                       <ActualTimePrompt
                         task={t}
@@ -379,6 +381,14 @@ export const CalendarPage: React.FC = () => {
           fetchTasks();
         }}
         initial={{ title: quickTitle, date: selected }}
+      />
+
+      {/* Edit a task; for a repeating day this is the whole series */}
+      <TaskFormModal
+        isOpen={editingTask !== null}
+        onClose={() => setEditingTask(null)}
+        onSaved={fetchTasks}
+        task={editingTask}
       />
     </div>
   );

@@ -19,7 +19,7 @@ DATE_RE = (
 )
 
 SPLIT_RE = re.compile(r"\s*(?:[,;\n]|\band\b)\s*", re.IGNORECASE)
-CONNECTORS = {"every", "on", "by", "at", "for", "from", "starting", "priority", "due", "the", "a", "-"}
+CONNECTORS = {"every", "each", "on", "by", "at", "for", "from", "starting", "priority", "due", "the", "a", "-"}
 
 CATEGORY_WORDS = {
     "fitness": ["gym", "run", "running", "workout", "yoga", "walk", "exercise", "swim", "cycle"],
@@ -95,6 +95,8 @@ class _Segment:
         while words and words[-1].lower().strip(".:") in CONNECTORS:
             words.pop()
         title = " ".join(words).strip(" .:-")
+        if not re.search(r"[^\W_]", title):
+            return ""  # no letter or digit ("???", "--"): nothing to call the task
         return title[:1].upper() + title[1:]
 
 
@@ -123,13 +125,14 @@ def _parse_time(seg: _Segment) -> Optional[str]:
     return f"{hour:02d}:{minute:02d}"
 
 
-def _parse_priority(seg: _Segment) -> str:
+def _parse_priority(seg: _Segment) -> Optional[str]:
+    """"high", "high priority", "priority: high", "urgent"; None when not stated."""
     m = seg.take(r"\bpriority\s*[:=]?\s*(high|medium|low)\b") or seg.take(r"\b(high|medium|low)(?:\s+priority)?\b")
     if m:
         return m.group(1).lower()
     if seg.take(r"\b(urgent|important|asap)\b"):
         return "high"
-    return "medium"
+    return None
 
 
 def _parse_recurrence(seg: _Segment, today: date) -> Tuple[str, List[str], Optional[date]]:
@@ -141,7 +144,7 @@ def _parse_recurrence(seg: _Segment, today: date) -> Tuple[str, List[str], Optio
     if seg.take(r"\bweekends\b"):
         return "weekly", WEEKDAYS[5:], None
 
-    every = seg.take(r"\bevery\b")
+    every = seg.take(r"\b(?:every|each)\b")
     weekly = seg.take(r"\bweekly\b")
     found = seg.take_all(rf"\b{WEEKDAY_RE}\b")
     plural = any(m.group(0).lower().endswith("s") and m.group(0).lower() not in ("tues", "thurs") for m in found)
@@ -177,7 +180,9 @@ def _category(title: str) -> str:
     return "general"
 
 
-def parse_segment(text: str, today: date) -> Optional[Dict[str, Any]]:
+def parse_segment(text: str, today: date) -> Dict[str, Any]:
+    """One part of the note as a raw draft. "title" is "" when nothing but details was found;
+    "_found" names the details that were stated, "_source_text" keeps the part as typed."""
     seg = _Segment(text)
     end = seg.take(rf"\b(?:till|until|untill|thru|through)\s+{DATE_RE}")
     end_date = parse_date(end.group(1), today) if end else None
@@ -188,31 +193,46 @@ def parse_segment(text: str, today: date) -> Optional[Dict[str, Any]]:
     day = _parse_day(seg, today) or weekday_date
 
     title = seg.title()
-    if not title:
-        return None
-    return {
+    item = {
         "title": title,
         "task_date": (day or today).isoformat(),
-        "priority": priority,
+        "priority": priority or "medium",
         "category": _category(title),
         "duration": duration,
         "recurrence": recurrence,
         "recurrence_days_list": days or None,
         "recurrence_end_date": end_date.isoformat() if end_date and recurrence != "none" else None,
         "time_of_day": time_of_day,
+        "_source_text": text,
     }
+    stated = {
+        "task_date": day is not None,
+        "priority": priority is not None,
+        "duration": duration is not None,
+        "recurrence": recurrence != "none",
+        "recurrence_days_list": bool(days),
+        "recurrence_end_date": item["recurrence_end_date"] is not None,
+        "time_of_day": time_of_day is not None,
+    }
+    item["_found"] = [k for k, v in stated.items() if v]
+    return item
 
 
 class FallbackProvider:
     """Offline parser with the CaptureProvider interface."""
 
     def parse(self, text: str, today: date, weekday: str = "", timezone: str = "") -> List[Dict[str, Any]]:
-        items = []
+        items: List[Dict[str, Any]] = []
         for part in SPLIT_RE.split(text):
             part = part.strip()
             if not part:
                 continue
             parsed = parse_segment(part, today)
-            # Unreadable parts come back as a bare title so post-processing can report them.
-            items.append(parsed if parsed else {"title": "", "_source_text": part})
+            found = parsed.pop("_found")
+            if not parsed["title"] and found and items and items[-1]["title"]:
+                # Only details ("..., high, 2h"): they belong to the task before.
+                items[-1].update({k: parsed[k] for k in found})
+                continue
+            # A part with no title is kept as is, so post-processing reports it by name.
+            items.append(parsed)
         return items

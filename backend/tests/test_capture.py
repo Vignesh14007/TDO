@@ -19,6 +19,8 @@ from tests.conftest import API
 TODAY = date(2026, 12, 9)  # a Wednesday
 FAKE_KEY = "test-key-do-not-log"
 EXAMPLE = "gym mon wed fri 7am, read 20 pages daily till 31 jan, submit DBMS assignment friday high priority 2h"
+# The sentence from the bug report: the DBMS task went missing.
+EXAMPLE_2 = "gym mon wed fri, read 20 pages daily, DBMS assignment friday high 2h"
 
 
 @pytest.fixture(autouse=True)
@@ -103,15 +105,32 @@ def test_invalid_drafts_are_dropped_with_warnings(client, user_a, monkeypatch):
             ]
         ),
     )
-    body = parse(client, user_a, "anything").json()
+    body = parse(client, user_a, "fine, urgent thing, weekly nothing, bad date").json()
     assert body["source"] == "llm"
     assert [d["title"] for d in body["drafts"]] == ["Fine"]
     assert body["warnings"] == [
-        "Couldn’t understand “Urgent thing”.",
-        "Couldn’t understand “Weekly nothing”.",
-        "Couldn’t understand “Bad date”.",
-        "Couldn’t understand one of the tasks.",
+        "Couldn’t read “Urgent thing”. Add it by hand.",
+        "Couldn’t read “Weekly nothing”. Add it by hand.",
+        "Couldn’t read “Bad date”. Add it by hand.",
+        "Couldn’t read one of the tasks. Add it by hand.",
     ]
+
+
+def test_a_task_the_model_leaves_out_is_named(client, user_a, monkeypatch):
+    use_gemini(
+        monkeypatch,
+        lambda r: gemini_reply(
+            [
+                {"title": "Gym", "task_date": "2026-12-09", "priority": "medium", "category": "fitness",
+                 "recurrence": "weekly", "recurrence_days_list": ["monday", "wednesday", "friday"]},
+                {"title": "Read 20 pages", "task_date": "2026-12-09", "priority": "medium", "category": "study", "recurrence": "daily"},
+            ]
+        ),
+    )
+    body = parse(client, user_a, EXAMPLE_2).json()
+    assert body["source"] == "llm"
+    assert len(body["drafts"]) == 2
+    assert body["warnings"] == ["Couldn’t read “DBMS assignment friday high 2h”. Add it by hand."]
 
 
 def test_clamping_and_the_ten_draft_limit():
@@ -212,7 +231,46 @@ def test_fallback_splits_on_and_and_new_lines():
 def test_fallback_reports_unreadable_parts():
     drafts, warnings = fallback("tomorrow, gym")
     assert [d["title"] for d in drafts] == ["Gym"]
-    assert warnings == ["Couldn’t understand “tomorrow”."]
+    assert warnings == ["Couldn’t read “tomorrow”. Add it by hand."]
+
+
+@pytest.mark.parametrize("today, friday", [(TODAY, "2026-12-11"), (date(2026, 12, 11), "2026-12-11"), (date(2026, 12, 12), "2026-12-18")])
+def test_fallback_reads_the_reported_sentence(today, friday):
+    """Bug report: "DBMS assignment friday high 2h" disappeared. One weekday = a one-off day."""
+    drafts, warnings = build_drafts(FallbackProvider().parse(EXAMPLE_2, today), today)
+    gym, read, dbms = [d.model_dump(mode="json") for d in drafts]
+    assert (gym["title"], gym["recurrence"], gym["recurrence_days"]) == ("Gym", "weekly", 1 | 4 | 16)
+    assert (read["title"], read["recurrence"]) == ("Read 20 pages", "daily")
+    assert (dbms["title"], dbms["recurrence"], dbms["task_date"], dbms["priority"], dbms["duration"]) == (
+        "DBMS assignment", "none", friday, "high", 120,
+    )
+    assert warnings == []
+
+
+@pytest.mark.parametrize("phrase", ["every friday", "each friday", "fridays", "mon fri"])
+def test_fallback_repeating_weekdays(phrase):
+    [draft], _ = fallback(f"swim {phrase}")
+    assert (draft["title"], draft["recurrence"]) == ("Swim", "weekly")
+
+
+@pytest.mark.parametrize("text", ["2h", "2 hours", "120 min", "90m 30m"])
+def test_fallback_duration_forms(text):
+    [draft], _ = fallback(f"essay {text}")
+    assert draft["duration"] == {"2h": 120, "2 hours": 120, "120 min": 120, "90m 30m": 90}[text]
+
+
+def test_fallback_details_after_a_comma_belong_to_the_task_before():
+    drafts, warnings = fallback("DBMS assignment friday, high, 2h")
+    assert [(d["title"], d["priority"], d["duration"], d["task_date"]) for d in drafts] == [
+        ("DBMS assignment", "high", 120, "2026-12-11"),
+    ]
+    assert warnings == []
+
+
+def test_fallback_never_drops_a_part_silently():
+    drafts, warnings = fallback("gym mon, ???, read daily")
+    assert [d["title"] for d in drafts] == ["Gym", "Read"]
+    assert warnings == ["Couldn’t read “???”. Add it by hand."]
 
 
 def test_parse_date_rolls_to_next_year():
@@ -279,3 +337,55 @@ def test_rate_limit_is_per_user(client, user_a, user_b):
     assert codes[:10] == [200] * 10
     assert codes[10] == 429
     assert parse(client, user_b, "gym").status_code == 200  # another user has their own budget
+
+
+# --- Diagnostics: the fallback log line and GET /capture/status ------------------------------
+
+
+def test_fallback_logs_one_line_with_status_model_and_body(client, user_a, monkeypatch, caplog):
+    secret_text = "call my secret dentist tomorrow"
+    body = (
+        '{"error": {"code": 404, "message": "models/gemini-test is not found for API version v1beta. '
+        f'Echoing {FAKE_KEY} and {secret_text} to prove redaction.", "status": "NOT_FOUND"}}}}'
+    )
+    use_gemini(monkeypatch, lambda r: httpx.Response(404, text=body))
+    with caplog.at_level(logging.WARNING, logger="app.services.capture.service"):
+        res = parse(client, user_a, secret_text)
+    assert res.json()["source"] == "fallback"
+
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.services.capture.service"]
+    assert len(lines) == 1
+    [line] = lines
+    assert "reason=http_error" in line and "status=404" in line and "model=gemini-test" in line
+    assert "is not found for API version v1beta" in line
+    assert FAKE_KEY not in caplog.text
+    assert secret_text not in caplog.text
+    detail = line.split("detail=", 1)[1]
+    assert len(detail) <= 200
+
+
+def test_unusable_answer_logs_why_but_not_the_answer(client, user_a, monkeypatch, caplog):
+    use_gemini(
+        monkeypatch,
+        lambda r: httpx.Response(200, json={"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": '{"tasks": [{"title": "call mom'}]}}]}),
+    )
+    with caplog.at_level(logging.WARNING):
+        parse(client, user_a, "call mom tomorrow")
+    assert "reason=bad_output" in caplog.text and "finishReason=MAX_TOKENS" in caplog.text
+    assert "call mom" not in caplog.text
+
+
+def test_status_requires_auth(client):
+    assert client.get(f"{API}/capture/status").status_code == 401
+
+
+def test_status_reports_config_without_the_key(client, user_a, monkeypatch):
+    from app.core.config import settings
+
+    body = client.get(f"{API}/capture/status", headers=user_a).json()
+    assert body == {"ai_configured": False, "model": settings.GEMINI_MODEL}
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", FAKE_KEY)
+    res = client.get(f"{API}/capture/status", headers=user_a)
+    assert res.json() == {"ai_configured": True, "model": settings.GEMINI_MODEL}
+    assert FAKE_KEY not in res.text

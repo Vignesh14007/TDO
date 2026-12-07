@@ -33,6 +33,34 @@ FALLBACK_WARNINGS = {
 }
 
 
+def unreadable(text: Optional[str]) -> str:
+    """The warning for a part of the note that didn't become a draft."""
+    return f"Couldn’t read “{text}”. Add it by hand." if text else "Couldn’t read one of the tasks. Add it by hand."
+
+
+# Words too common to show that a draft covers a part of the note.
+_COMMON = {"the", "and", "for", "with", "from", "every", "each", "daily", "weekly", "high", "low", "medium", "priority"}
+
+
+def _words(s: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) >= 3 and w not in _COMMON}
+
+
+def missing_parts(text: str, titles: List[str], today: date) -> List[str]:
+    """Parts of the note (split like the offline parser) that no returned title shares a word with.
+
+    Catches a model that silently leaves a task out. Titles of drafts that were dropped as
+    invalid count as covered: those already have their own warning.
+    """
+    covered = set().union(*(_words(t) for t in titles)) if titles else set()
+    missing = []
+    for item in FallbackProvider().parse(text, today):
+        words = _words(item["title"])
+        if words and not words & covered:
+            missing.append(item["_source_text"])
+    return missing
+
+
 @dataclass
 class CaptureResult:
     drafts: List[TaskCreate]
@@ -112,12 +140,11 @@ def build_drafts(raw: List[Any], today: date) -> Tuple[List[TaskCreate], List[st
     for item in raw:
         title = item.get("title") if isinstance(item, dict) else None
         if not isinstance(title, str) or not title.strip():
-            source = item.get("_source_text") if isinstance(item, dict) else None
-            warnings.append(f"Couldn’t understand “{source}”." if source else "Couldn’t understand one of the tasks.")
+            warnings.append(unreadable(item.get("_source_text") if isinstance(item, dict) else None))
             continue
         title = title.strip()[:255]
         title = title[:1].upper() + title[1:]  # "gym" -> "Gym", like the offline parser
-        bad = f"Couldn’t understand “{title}”."
+        bad = unreadable(item.get("_source_text") or title)
 
         task_date, ok1 = _date(item.get("task_date"))
         due_date, ok2 = _date(item.get("due_date"))
@@ -189,15 +216,24 @@ def parse_text(
         try:
             raw = provider.parse(text, today, weekday, timezone)
             drafts, warnings = build_drafts(raw, today)
+            # Never lose a task silently: name any part of the note the model left out.
+            titles = [i["title"] for i in raw if isinstance(i, dict) and isinstance(i.get("title"), str)]
+            warnings[:0] = [unreadable(part) for part in missing_parts(text, titles, today)]
             return CaptureResult(drafts=drafts, warnings=warnings, source="llm")
         except ProviderError as exc:
-            logger.warning(
-                "capture: LLM provider failed (%s, HTTP %s); using the offline parser", exc.reason, exc.status_code
-            )
+            reason, status, detail = exc.reason, exc.status_code, exc.detail
             fallback_warning = FALLBACK_WARNINGS.get(exc.reason, FALLBACK_WARNINGS["http_error"])
         except Exception as exc:  # never let the LLM path break capture
-            logger.warning("capture: LLM provider error (%s); using the offline parser", type(exc).__name__)
+            reason, status, detail = "error", None, type(exc).__name__
             fallback_warning = FALLBACK_WARNINGS["http_error"]
+        # One line with what's needed to debug it; never the key or the user's text.
+        logger.warning(
+            "capture: AI reading failed, using the offline parser: reason=%s status=%s model=%s detail=%s",
+            reason,
+            status if status is not None else "-",
+            getattr(provider, "model", "-"),
+            detail or "-",
+        )
     else:
         fallback_warning = None
 

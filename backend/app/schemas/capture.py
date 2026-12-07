@@ -22,3 +22,10 @@ class CaptureOut(BaseModel):
     drafts: List[TaskCreate]
     warnings: List[str]
     source: Literal["llm", "fallback"]
+
+
+class CaptureStatusOut(BaseModel):
+    """Whether AI reading is set up on this server. Never includes the key."""
+
+    ai_configured: bool
+    model: str

@@ -74,7 +74,7 @@ export const DashboardPage: React.FC = () => {
   const [plannerError, setPlannerError] = useState<string | null>(null);
   // "How long did it take?" under the task just ticked (occurrenceKey).
   const [promptKey, setPromptKey] = useState<string | null>(null);
-  // "Add estimates": the task being edited.
+  // The task being edited ("Edit" on a row, or "Add estimates"). A repeating day edits its series.
   const [editTask, setEditTask] = useState<TaskOccurrence | null>(null);
 
   const fetchPlanner = async () => {
@@ -355,7 +355,7 @@ export const DashboardPage: React.FC = () => {
                   const key = occurrenceKey(task);
                   return (
                     <React.Fragment key={key}>
-                      <TaskRow id={rowId(task)} task={task} onToggle={handleToggleTask} />
+                      <TaskRow id={rowId(task)} task={task} onToggle={handleToggleTask} onEdit={setEditTask} />
                       {promptKey === key && task.status === 'completed' && (
                         <ActualTimePrompt
                           task={task}
@@ -442,7 +442,7 @@ export const DashboardPage: React.FC = () => {
         initial={{ title: quickTitle, priority: quickPriority, date: toLocalISODate(new Date()) }}
       />
 
-      {/* "Add estimates": edit the first task without one */}
+      {/* Edit a task (its series, for a repeating day); also used by "Add estimates" */}
       <TaskFormModal
         isOpen={editTask !== null}
         onClose={() => setEditTask(null)}
