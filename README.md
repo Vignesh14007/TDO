@@ -11,6 +11,15 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688)
 ![Render](https://img.shields.io/badge/Deployed%20on-Render-46E3B7)
 
+## Why TDO is different
+
+Adding tasks is easy; seeing that the day can't hold them is not. People plan more than fits and underestimate how long tasks take (the planning fallacy). TDO is built around that problem:
+
+1. **Will today fit?** Today compares the work you have planned with the time left in your day, adjusted by your own history, and suggests which tasks to move to tomorrow when it doesn't fit.
+2. **It learns your estimation error.** After you tick a task you can record how long it really took. TDO uses the median of actual ÷ estimate per category (once a category has 5 samples, otherwise your overall median, otherwise no adjustment).
+3. **Morning triage.** Unfinished tasks from earlier days aren't left as an overdue pile: each one gets a decision (do it today, pick a date, shrink it, or drop it), and you see the effect on today's fit.
+4. **Type tasks in plain language.** "gym mon wed fri, DBMS assignment friday high 2h" becomes structured drafts. An LLM (Gemini) drafts them, the server validates every field, and nothing is saved until you confirm. When the AI is unavailable, an offline parser takes over.
+
 ## Highlights
 
 - Decoupled architecture: React + TypeScript SPA talking to a FastAPI REST API
@@ -27,6 +36,10 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 | **Tasks** | Create, edit, complete, and reopen tasks |
 | **Recurring tasks** | Recurring tasks (daily, or weekly on chosen days, with an optional end date); each day is completed on its own |
 | **Goals** | Create goals and link tasks to them |
+| **Planner** | "Will today fit?": planned work vs. the time left in your day (your day start and end are set in Profile), adjusted by how long your tasks usually take; suggestions to move tasks to tomorrow, with undo |
+| **Actual time** | After ticking a task, record how long it took; estimate accuracy per category on the Insights page |
+| **Morning triage** | Leftover tasks from earlier days: do today, pick a date, shrink, or drop, with undo |
+| **Natural-language capture** | Type several tasks in one sentence and review the drafts before anything is saved |
 | **Analytics** | Completion progress over time with readable date labels (e.g. `Oct 8`) and safe handling of empty or zero-progress states |
 | **Streaks** | Completion streaks calculated from task completion records |
 
@@ -36,7 +49,9 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 - JWT access tokens (PyJWT, HS256)
 - Per-user ownership checks on every task, goal and profile request
 - Current password required to change email or password
-- Rate limiting on login and register (5 requests per minute per IP)
+- Rate limiting on login and register (5 requests per minute per IP) and on natural-language capture (10 per minute per user)
+- LLM output is treated as untrusted input: every draft is validated with the same schema as a manual task, and the parse endpoint never writes to the database
+- The Gemini key is sent in a request header, never in a URL, and is never logged
 - Security headers on every response (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
 - CORS restricted to an allow-list of frontend origins
 
@@ -57,6 +72,13 @@ A full-stack productivity web app to plan tasks, organize work around goals, and
 - The days it occurs on are calculated when tasks are read, so list endpoints return one item per day.
 - Completing a day stores a row in `task_completions` for that date; the task itself is not marked done.
 - Streaks and insights count each day of a recurring task as its own task.
+
+## Design decisions
+
+- **Recurring tasks: the rule is stored once, completions per day.** Days are computed on read; completing a day adds one `task_completions` row, so the actual time for that day lives on that row.
+- **Median, not mean.** One forgotten timer (a 20-minute task logged as 8 hours) would drag a mean for weeks; the median ignores it. Factors are clamped to 0.5–3.0.
+- **All-or-nothing writes.** Moving tasks and applying triage decisions validate everything first and commit in one transaction; one invalid item changes nothing and the error lists every problem.
+- **The LLM output is untrusted input.** The prompt says the user's text is data only; weekday names are converted to the bitmask on the server; each draft is checked with the regular task schema, capped (10 drafts, dates at most a year ahead, durations 1–1440 minutes), and dropped with a warning if invalid. Drafts are only saved through the normal create endpoint after the user confirms.
 
 ## Architecture
 
@@ -119,6 +141,8 @@ Create a `.env` file in `backend/` (see `backend/.env.example`) with your own va
 | `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://user:password@localhost:5432/tdo` |
 | `BACKEND_CORS_ORIGINS` | Allowed frontend origins, as a JSON list (`["http://localhost:5173"]`) or comma-separated (`http://localhost:5173,http://127.0.0.1:5173`) |
 | `ENVIRONMENT` | `development` (default) or `production` |
+| `GEMINI_API_KEY` | Optional. Google AI Studio key for natural-language capture; without it the offline parser is used |
+| `GEMINI_MODEL` | Optional. Defaults to `gemini-3.5-flash-lite` |
 
 ```text
 SECRET_KEY=<output of openssl rand -hex 32>
@@ -163,12 +187,24 @@ Task endpoints for recurring tasks:
 
 - `GET /api/v1/tasks/series` lists every recurring task once, whatever its dates, with `next_occurrence` (the first day on or after today, or `null` once it has ended or is cancelled). Supports `search`, `priority`, `category` and `goal_id`.
 - `POST /api/v1/tasks/{id}/complete?date=YYYY-MM-DD` and `POST /api/v1/tasks/{id}/uncomplete?date=YYYY-MM-DD` complete or reopen one day of a recurring task. `date` is required for recurring tasks and ignored for one-off tasks.
+- `PUT /api/v1/tasks/{id}/actual-time` with `{ "actual_minutes": 45, "date": "YYYY-MM-DD" }` records how long a completed task took (1–1440, or `null` to clear). `date` is required for recurring tasks.
+
+Planner endpoints:
+
+- `GET /api/v1/planner/today`: minutes left in your day, planned and adjusted minutes, whether it fits, the overflow, suggestions to move, and your estimation factors (overall and per category).
+- `POST /api/v1/planner/move` with `{ "task_ids": [1, 2], "to_date": "YYYY-MM-DD" }`: moves your pending one-off tasks to today or a later day, all or nothing. Due dates are not changed.
+- `GET /api/v1/planner/triage`: pending one-off tasks dated before today, oldest first (up to 20), with `total_count`.
+- `POST /api/v1/planner/triage` with `{ "decisions": [{ "task_id": 1, "action": "today" | "move" | "shrink" | "drop", "to_date"?, "duration"? }] }`: applies the decisions all or nothing and returns the updated tasks plus the new `planner/today` result.
+
+Capture:
+
+- `POST /api/v1/capture/parse` with `{ "text": "..." }` (1–500 characters): returns `{ drafts, warnings, source: "llm" | "fallback" }`. Saves nothing; create the drafts with `POST /api/v1/tasks`.
 
 ## Testing
 
 [![CI](https://github.com/Vignesh14007/TDO/actions/workflows/ci.yml/badge.svg)](https://github.com/Vignesh14007/TDO/actions/workflows/ci.yml)
 
-The backend has a pytest suite (61 tests) covering authentication, per-user ownership, tasks, recurring tasks, goals, profile changes, streaks and timezone handling. Tests use an in-memory SQLite database, so no PostgreSQL is needed.
+The backend has a pytest suite (144 tests) covering authentication, per-user ownership, tasks, recurring tasks, goals, profile changes, streaks, timezone handling, actual time, the planner, triage and natural-language capture (with the LLM mocked, so tests never call the network). Tests use an in-memory SQLite database, so no PostgreSQL is needed.
 
 ```bash
 cd backend

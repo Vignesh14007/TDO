@@ -53,19 +53,19 @@ def update_user_me(
     if window:
         if any(v is None for v in window.values()):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Day start and end cannot be null.",
             )
         start = window.get("day_start_minute", current_user.day_start_minute)
         end = window.get("day_end_minute", current_user.day_end_minute)
         if not (0 <= start < end <= 1440):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="The day must start before it ends, between 00:00 and 24:00.",
             )
         if end - start < MIN_DAY_WINDOW_MINUTES:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="The day must be at least 2 hours long.",
             )
         current_user.day_start_minute = start

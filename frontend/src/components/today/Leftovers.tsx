@@ -240,7 +240,13 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
           </h2>
           <p className="mt-1 text-day-sm text-day-muted">Decide what happens to each one.</p>
         </div>
-        <Button variant="ghost" size="sm" className="-mr-2" onClick={handleLater}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-mr-2"
+          aria-label="Later: hide leftovers for today"
+          onClick={handleLater}
+        >
           Later
         </Button>
       </div>
@@ -291,6 +297,7 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
                   variant="secondary"
                   size="sm"
                   disabled={busy || isLeaving}
+                  aria-label={`Do today: ${item.title}`}
                   aria-describedby={fit ? previewTextId : undefined}
                   onClick={() => decide(item, { action: 'today' }, `“${item.title}” moved to today.`)}
                   onMouseEnter={() => setPreviewId(item.id)}
@@ -303,6 +310,7 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Pick a date: ${item.title}`}
                   aria-expanded={open === 'date'}
                   disabled={busy || isLeaving}
                   onClick={() => openPanel(item, 'date')}
@@ -313,6 +321,7 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Shrink: ${item.title}`}
                     aria-expanded={open === 'shrink'}
                     disabled={busy || isLeaving}
                     onClick={() => openPanel(item, 'shrink')}
@@ -323,6 +332,7 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Drop: ${item.title}`}
                   disabled={busy || isLeaving}
                   onClick={() => decide(item, { action: 'drop' }, `“${item.title}” dropped.`)}
                 >
@@ -389,7 +399,7 @@ export const Leftovers: React.FC<LeftoversProps> = ({ today, planner, onPlanner,
                     aria-describedby={rowError?.id === item.id ? errorId : undefined}
                     className={`${field} w-20`}
                   />
-                  <span className="text-day-sm text-day-muted">min, today</span>
+                  <span className="text-day-sm text-day-muted">min, moves to today</span>
                   <Button type="submit" size="sm" isLoading={busy}>
                     Shrink
                   </Button>

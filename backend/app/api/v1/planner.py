@@ -139,14 +139,14 @@ def planner_move(
     """Move pending one-off tasks to another day, all or nothing. Due dates are left alone."""
     if body.to_date < now.date():
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Tasks can only be moved to today or a later day.",
         )
 
     by_id, invalid = load_movable_tasks(db, current_user.id, body.task_ids)
     if invalid:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "Only your own pending one-off tasks can be moved.",
                 "invalid_task_ids": invalid,
@@ -238,7 +238,7 @@ def triage_decide(
     problems = _triage_problems(body, by_id, invalid, today)
     if problems:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"message": "Some decisions can't be applied. Nothing was changed.", "problems": problems},
         )
 

@@ -211,7 +211,7 @@ def update_task(
     for field in ("title", "task_date", "priority", "category", "status", "recurrence"):
         if field in data and data[field] is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"{field} cannot be null.",
             )
 
@@ -229,7 +229,7 @@ def update_task(
     new_due_date = data.get("due_date", task.due_date)
     if new_due_date is not None and new_task_date is not None and new_due_date < new_task_date:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Due date cannot be before the task date.",
         )
 
@@ -238,7 +238,7 @@ def update_task(
     if new_recurrence == "weekly":
         if data.get("recurrence_days", task.recurrence_days) is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Pick at least one weekday for a weekly task.",
             )
     elif "recurrence_days" in data or task.recurrence_days is not None:
@@ -247,7 +247,7 @@ def update_task(
     if new_recurrence == "none":
         if data.get("recurrence_end_date") is not None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Only repeating tasks can have an end date.",
             )
         if task.recurrence_end_date is not None:
@@ -256,7 +256,7 @@ def update_task(
     new_end_date = data.get("recurrence_end_date", task.recurrence_end_date)
     if new_end_date is not None and new_task_date is not None and new_end_date < new_task_date:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The repeat end date cannot be before the task date.",
         )
     rule_changed = any(
@@ -326,12 +326,12 @@ def _require_occurrence(task: Task, occurrence_date: Optional[date]) -> date:
     """For a recurring task: the date must be given and must be one of its occurrences."""
     if occurrence_date is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="date is required for recurring tasks",
         )
     if not occurs_on(task, occurrence_date):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="This task does not occur on that date.",
         )
     return occurrence_date
@@ -433,7 +433,7 @@ def set_actual_time(
     if task.recurrence != "none":
         if body.occurrence_date is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="date is required for recurring tasks",
             )
         completion = (

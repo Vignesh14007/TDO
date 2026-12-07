@@ -15,6 +15,7 @@ const PRIORITY_OPTIONS: SegmentOption<Priority>[] = [
 ];
 
 const MAX_CHARS = 500;
+const SUBMIT_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘+Enter' : 'Ctrl+Enter';
 const SLOW_MS = 4000;
 
 const tasksWord = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
@@ -163,7 +164,7 @@ export const NaturalCapture: React.FC<NaturalCaptureProps> = ({ onAdded, onSwitc
           className="w-full px-3 py-2 text-day-sm bg-day-surface text-day-ink border border-day-line rounded-control placeholder:text-day-muted resize-y focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface"
         />
         <p id={hintId} className="mt-1 text-day-xs text-day-muted">
-          Separate tasks with commas. Ctrl+Enter reads them. Nothing is saved until you add them.
+          Separate tasks with commas. {SUBMIT_KEYS} reads them. Nothing is saved until you add them.
           {text.length > MAX_CHARS - 100 && (
             <span className="tabular-nums">
               {' '}

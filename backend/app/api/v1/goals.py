@@ -82,7 +82,7 @@ def update_goal(
     for field in ("title", "status", "progress"):
         if field in data and data[field] is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"{field} cannot be null.",
             )
 
@@ -91,7 +91,7 @@ def update_goal(
     new_end = data.get("end_date", goal.end_date)
     if new_start is not None and new_end is not None and new_end < new_start:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="End date cannot be before the start date.",
         )
 
