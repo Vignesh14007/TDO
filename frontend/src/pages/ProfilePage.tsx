@@ -5,6 +5,8 @@ import { userService } from '../services/api';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { PasswordInput } from '../components/common/PasswordInput';
+import { Select } from '../components/common/Select';
+import { DEFAULT_DAY_END_MINUTE, DEFAULT_DAY_START_MINUTE } from '../components/today/DayArc';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { getErrorMessage } from '../utils/errors';
 
@@ -15,6 +17,24 @@ const THEME_OPTIONS: SegmentOption<ThemePreference>[] = [
 ];
 
 const CONFIRM_MS = 4000;
+const MIN_DAY_MINUTES = 120;
+
+/** 00:00, 00:30 … 24:00, plus a stored value that isn't on the half hour. */
+const dayTimeOptions = (current: number) => {
+  const steps = Array.from({ length: 49 }, (_, i) => i * 30);
+  if (!steps.includes(current)) steps.push(current);
+  return steps.sort((a, b) => a - b);
+};
+
+const clockLabel = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+
+/** Inline check of the day window; null when it is fine. */
+const dayWindowError = (start: number, end: number): string | null => {
+  if (end <= start) return 'The day must end after it starts.';
+  if (end - start < MIN_DAY_MINUTES) return 'The day must be at least 2 hours long.';
+  return null;
+};
 
 const Section: React.FC<{ id: string; title: string; children: React.ReactNode }> = ({ id, title, children }) => (
   <section aria-labelledby={id} className="bg-day-surface border border-day-line rounded-container p-5 sm:p-6">
@@ -72,6 +92,37 @@ export const ProfilePage: React.FC = () => {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordNote, confirmPassword] = useConfirmation();
+
+  // Your day
+  const [dayStart, setDayStart] = useState(user?.day_start_minute ?? DEFAULT_DAY_START_MINUTE);
+  const [dayEnd, setDayEnd] = useState(user?.day_end_minute ?? DEFAULT_DAY_END_MINUTE);
+  const [daySaving, setDaySaving] = useState(false);
+  const [dayError, setDayError] = useState<string | null>(null);
+  const [dayNote, confirmDay] = useConfirmation();
+  const dayInvalid = dayWindowError(dayStart, dayEnd);
+
+  // The cached user may predate the day window: take the server's values when they arrive.
+  useEffect(() => {
+    if (user?.day_start_minute !== undefined) setDayStart(user.day_start_minute);
+    if (user?.day_end_minute !== undefined) setDayEnd(user.day_end_minute);
+  }, [user?.day_start_minute, user?.day_end_minute]);
+
+  const handleSaveDay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDayError(null);
+    confirmDay(null);
+    if (dayInvalid) return;
+    setDaySaving(true);
+    try {
+      await userService.updateProfile({ day_start_minute: dayStart, day_end_minute: dayEnd });
+      await refreshUser();
+      confirmDay('Saved.');
+    } catch (err: unknown) {
+      setDayError(getErrorMessage(err, 'Failed to save your day.'));
+    } finally {
+      setDaySaving(false);
+    }
+  };
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -183,6 +234,54 @@ export const ProfilePage: React.FC = () => {
               Update password
             </Button>
             {passwordNote}
+          </div>
+        </form>
+      </Section>
+
+      <Section id="profile-day" title="Your day">
+        <form onSubmit={handleSaveDay} className="space-y-4 max-w-xl" noValidate>
+          <p className="text-day-sm text-day-muted">
+            Today’s arc and plan use these hours to work out how much time is left.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Day starts"
+              value={dayStart}
+              onChange={(e) => setDayStart(Number(e.target.value))}
+              aria-invalid={dayInvalid ? true : undefined}
+              aria-describedby={dayInvalid ? 'profile-day-error' : undefined}
+            >
+              {dayTimeOptions(dayStart).map((m) => (
+                <option key={m} value={m}>
+                  {clockLabel(m)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Day ends"
+              value={dayEnd}
+              onChange={(e) => setDayEnd(Number(e.target.value))}
+              aria-invalid={dayInvalid ? true : undefined}
+              aria-describedby={dayInvalid ? 'profile-day-error' : undefined}
+            >
+              {dayTimeOptions(dayEnd).map((m) => (
+                <option key={m} value={m}>
+                  {clockLabel(m)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {dayInvalid && (
+            <p id="profile-day-error" role="alert" className="text-day-sm text-day-danger">
+              {dayInvalid}
+            </p>
+          )}
+          {dayError && <ErrorBanner>{dayError}</ErrorBanner>}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" isLoading={daySaving} disabled={Boolean(dayInvalid)}>
+              Save
+            </Button>
+            {dayNote}
           </div>
         </form>
       </Section>

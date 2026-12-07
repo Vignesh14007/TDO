@@ -3,6 +3,7 @@ import { Check, Pencil, Repeat, Trash2 } from 'lucide-react';
 import { Task } from '../../types';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatShortDate } from '../../utils/date';
+import { formatMinutes } from '../../utils/duration';
 import { describeRecurrence } from '../../utils/recurrence';
 
 interface TaskRowProps<T extends Task> {
@@ -18,6 +19,8 @@ interface TaskRowProps<T extends Task> {
   scheduleLabel?: string;
   /** Series mode: the task no longer repeats; its title is muted. */
   ended?: boolean;
+  /** DOM id for the row, e.g. to scroll to it. */
+  id?: string;
 }
 
 // Priority by length and tone: high = full height ink, medium = half ink, low = half muted.
@@ -34,7 +37,7 @@ const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 
  * One task in a ruled list. Render inside a <ul className="divide-y divide-day-line">.
  * Shared by Today, Tasks, Calendar and History. Key it with occurrenceKey().
  */
-export function TaskRow<T extends Task>({ task, onToggle, onEdit, onDelete, scheduleLabel, ended }: TaskRowProps<T>) {
+export function TaskRow<T extends Task>({ task, onToggle, onEdit, onDelete, scheduleLabel, ended, id }: TaskRowProps<T>) {
   const isSeries = scheduleLabel !== undefined;
   const repeating = task.recurrence !== 'none';
   const done = !isSeries && task.status === 'completed';
@@ -46,11 +49,17 @@ export function TaskRow<T extends Task>({ task, onToggle, onEdit, onDelete, sche
   if (repeating) meta.push(describeRecurrence(task));
   if (scheduleLabel) meta.push(scheduleLabel);
   if (task.category) meta.push(capitalize(task.category));
-  if (task.duration) meta.push(`${task.duration} min`);
+  if (done && task.actual_minutes) {
+    // Estimate next to what it really took: "est. 30 min, took 45 min".
+    const took = `took ${formatMinutes(task.actual_minutes)}`;
+    meta.push(task.duration ? `est. ${task.duration} min, ${took}` : took);
+  } else if (task.duration) {
+    meta.push(`${task.duration} min`);
+  }
   if (showDue && task.due_date) meta.push(`due ${formatShortDate(task.due_date)}`);
 
   return (
-    <li className="group relative flex items-start gap-3 pl-5 pr-3 sm:pr-4 py-3 transition-colors hover:bg-day-raised/60">
+    <li id={id} className="group relative flex items-start gap-3 pl-5 pr-3 sm:pr-4 py-3 transition-colors hover:bg-day-raised/60">
       <span
         aria-hidden="true"
         className={`absolute left-0 w-[3px] rounded-r-full ${PRIORITY_BAR[task.priority] ?? PRIORITY_BAR.low}`}

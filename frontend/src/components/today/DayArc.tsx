@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { formatClock, formatMinutesLong, formatMinutesShort } from '../../utils/duration';
 
-/** Waking window, local time, in hours. */
-export const DAY_START_HOUR = 6;
-export const DAY_END_HOUR = 24;
+/** Default waking window, minutes since local midnight (06:00 .. 24:00). */
+export const DEFAULT_DAY_START_MINUTE = 360;
+export const DEFAULT_DAY_END_MINUTE = 1440;
 
 // SVG geometry (viewBox units). The path is the top half of an ellipse.
 const VB_W = 560;
@@ -17,6 +18,14 @@ const END_X = CX + RX;
 interface DayArcProps {
   done: number;
   total: number;
+  /** The user's day window, minutes since local midnight. */
+  dayStartMinute?: number;
+  dayEndMinute?: number;
+  /**
+   * Remaining planned work (GET /planner/today): drawn from the now dot along the arc.
+   * fits = false marks the end of the arc with a tick and the overflow.
+   */
+  plan?: { adjustedMinutes: number; minutesLeft: number; fits: boolean; overflowMinutes: number };
   /** Sample counts on a marketing surface (sign-in): screen readers hear it as an example. */
   demo?: boolean;
 }
@@ -28,8 +37,6 @@ const pointAt = (f: number) => {
 };
 
 const minutesNow = (d: Date) => d.getHours() * 60 + d.getMinutes();
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Re-renders on every minute boundary. */
 const useMinuteClock = () => {
@@ -49,29 +56,51 @@ const useMinuteClock = () => {
   return now;
 };
 
-export const DayArc: React.FC<DayArcProps> = ({ done, total, demo = false }) => {
+/** Arc segment between fractions a < b of the path. */
+const segmentPath = (a: number, b: number) => {
+  const p = pointAt(a);
+  const q = pointAt(b);
+  return `M ${p.x.toFixed(2)} ${p.y.toFixed(2)} A ${RX} ${RY} 0 0 1 ${q.x.toFixed(2)} ${q.y.toFixed(2)}`;
+};
+
+export const DayArc: React.FC<DayArcProps> = ({
+  done,
+  total,
+  dayStartMinute = DEFAULT_DAY_START_MINUTE,
+  dayEndMinute = DEFAULT_DAY_END_MINUTE,
+  plan,
+  demo = false,
+}) => {
   const now = useMinuteClock();
 
-  const startMin = DAY_START_HOUR * 60;
-  const endMin = DAY_END_HOUR * 60;
+  const startMin = dayStartMinute;
+  const endMin = Math.max(dayEndMinute, startMin + 1);
+  const span = endMin - startMin;
   const nowMin = minutesNow(now);
   const beforeStart = nowMin < startMin;
-  const fraction = beforeStart ? 0 : Math.min(1, (nowMin - startMin) / (endMin - startMin));
+  const fraction = beforeStart ? 0 : Math.min(1, (nowMin - startMin) / span);
   const sun = pointAt(fraction);
 
-  const leftMin = Math.max(0, endMin - nowMin);
-  const h = Math.floor(leftMin / 60);
-  const m = leftMin % 60;
-  const leftShort = h > 0 && m > 0 ? `${h}h ${m}m` : h > 0 ? `${h}h` : `${m}m`;
-  const leftLong = [h > 0 ? plural(h, 'hour') : '', m > 0 || h === 0 ? plural(m, 'minute') : '']
-    .filter(Boolean)
-    .join(' ');
+  // Planned work runs from the now dot (or the start of the day) and stops at the end of the arc.
+  const planMinutes = plan ? Math.max(0, plan.adjustedMinutes) : 0;
+  const planEnd = Math.min(1, fraction + planMinutes / span);
+  const showPlan = planMinutes > 0 && planEnd > fraction;
+  const overflowing = Boolean(plan && !plan.fits && plan.overflowMinutes > 0);
+
+  const leftMin = beforeStart ? span : Math.max(0, endMin - nowMin);
+  const leftShort = formatMinutesShort(leftMin);
+  const leftLong = formatMinutesLong(leftMin);
 
   const tasksText = total === 0 ? 'No tasks planned yet' : `${done} of ${total} tasks done`;
-  const headline = beforeStart ? `Your day starts at ${DAY_START_HOUR}:00` : `${leftShort} left`;
-  const liveLabel = beforeStart
-    ? `Your day starts at ${DAY_START_HOUR}:00, ${tasksText.toLowerCase()}`
-    : `${leftLong} left today, ${tasksText.toLowerCase()}`;
+  const headline = beforeStart ? `Your day starts at ${formatClock(startMin)}` : `${leftShort} left`;
+  const planText =
+    plan && planMinutes > 0
+      ? ` Plan needs ${formatMinutesLong(planMinutes)}, ${formatMinutesLong(plan.minutesLeft)} left.`
+      : '';
+  const liveLabel =
+    (beforeStart
+      ? `Your day starts at ${formatClock(startMin)}, ${tasksText.toLowerCase()}.`
+      : `${leftLong} left today, ${tasksText.toLowerCase()}.`) + planText;
   const ariaLabel = demo ? `Example: ${liveLabel}` : liveLabel;
 
   const fullPath = `M ${START_X} ${HORIZON_Y} A ${RX} ${RY} 0 0 1 ${END_X} ${HORIZON_Y}`;
@@ -111,6 +140,30 @@ export const DayArc: React.FC<DayArcProps> = ({ done, total, demo = false }) => 
               vectorEffect="non-scaling-stroke"
             />
           )}
+          {/* Remaining planned work, from now along the arc */}
+          {showPlan && (
+            <path
+              d={segmentPath(fraction, planEnd)}
+              fill="none"
+              className="stroke-day-ink"
+              strokeWidth={4}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {/* It doesn't fit: a short tick where the day runs out */}
+          {overflowing && (
+            <line
+              x1={END_X}
+              x2={END_X}
+              y1={HORIZON_Y - 12}
+              y2={HORIZON_Y + 4}
+              className="stroke-day-danger"
+              strokeWidth={3}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
         </svg>
 
         {/* Now: 12px dot, eases to each new minute position */}
@@ -125,14 +178,24 @@ export const DayArc: React.FC<DayArcProps> = ({ done, total, demo = false }) => 
           className="absolute -translate-x-1/2 mt-1.5 text-day-xs text-day-muted tabular-nums"
           style={{ left: `${(START_X / VB_W) * 100}%`, top: `${(HORIZON_Y / VB_H) * 100}%` }}
         >
-          {DAY_START_HOUR}:00
+          {formatClock(startMin)}
         </span>
         <span
           className="absolute -translate-x-1/2 mt-1.5 text-day-xs text-day-muted tabular-nums"
           style={{ left: `${(END_X / VB_W) * 100}%`, top: `${(HORIZON_Y / VB_H) * 100}%` }}
         >
-          {DAY_END_HOUR}:00
+          {formatClock(endMin)}
         </span>
+
+        {/* Overflow beside the tick, inside the arc so it never runs off narrow screens */}
+        {overflowing && plan && (
+          <span
+            className="absolute -translate-x-full -translate-y-full -mt-1 -ml-2.5 text-day-xs text-day-muted tabular-nums whitespace-nowrap"
+            style={{ left: `${(END_X / VB_W) * 100}%`, top: `${(HORIZON_Y / VB_H) * 100}%` }}
+          >
+            +{formatMinutesShort(plan.overflowMinutes)}
+          </span>
+        )}
       </div>
 
       {/* Extra top margin clears the hour labels hanging under the horizon */}

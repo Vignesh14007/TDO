@@ -4,6 +4,7 @@ import { taskService } from '../services/api';
 import { TaskOccurrence } from '../types';
 import { Button } from '../components/common/Button';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { ActualTimePrompt } from '../components/tasks/ActualTimePrompt';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import {
   addDaysISO,
@@ -49,6 +50,8 @@ export const CalendarPage: React.FC = () => {
   const [quickError, setQuickError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // "How long did it take?" under the task just ticked (occurrenceKey).
+  const [promptKey, setPromptKey] = useState<string | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
@@ -142,10 +145,13 @@ export const CalendarPage: React.FC = () => {
 
   const handleToggleTask = async (task: TaskOccurrence) => {
     try {
+      const key = occurrenceKey(task);
       if (task.status === 'completed') {
         await taskService.uncomplete(task.id, completionDate(task));
+        setPromptKey((k) => (k === key ? null : k));
       } else {
         await taskService.complete(task.id, completionDate(task));
+        setPromptKey(key);
       }
       fetchTasks();
     } catch (err: unknown) {
@@ -312,9 +318,23 @@ export const CalendarPage: React.FC = () => {
 
           {selectedTasks.length > 0 && (
             <ul className="border-t border-day-line divide-y divide-day-line">
-              {selectedTasks.map((t) => (
-                <TaskRow key={occurrenceKey(t)} task={t} onToggle={handleToggleTask} />
-              ))}
+              {selectedTasks.map((t) => {
+                const key = occurrenceKey(t);
+                return (
+                  <React.Fragment key={key}>
+                    <TaskRow task={t} onToggle={handleToggleTask} />
+                    {promptKey === key && t.status === 'completed' && (
+                      <ActualTimePrompt
+                        task={t}
+                        onClose={(saved) => {
+                          setPromptKey(null);
+                          if (saved !== null) fetchTasks();
+                        }}
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </ul>
           )}
 

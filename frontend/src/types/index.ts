@@ -3,6 +3,9 @@ export interface User {
   email: string;
   name: string;
   is_active: boolean;
+  /** The user's planning day, minutes since local midnight (default 360 .. 1440). */
+  day_start_minute: number;
+  day_end_minute: number;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +50,8 @@ export interface Task {
   duration?: number | null;
   status: TaskStatus;
   completed_at?: string | null;
+  /** Minutes it really took, once recorded. For a repeating task, that day's. */
+  actual_minutes?: number | null;
   /** For a repeating task, task_date is the day it starts. */
   recurrence: Recurrence;
   /** Weekly only. Weekday bitmask: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64. */
@@ -178,4 +183,40 @@ export interface AnalyticsData {
   category_breakdown: CategoryMetric[];
   priority_breakdown: PriorityMetric[];
   streak: StreakSummary;
+}
+
+export interface EstimationFactor {
+  factor: number;
+  samples: number;
+}
+
+export interface CategoryEstimationFactor extends EstimationFactor {
+  category: string;
+}
+
+export interface PlannerSuggestion {
+  task_id: number;
+  title: string;
+  priority: Priority;
+  adjusted_minutes: number;
+}
+
+/** GET /planner/today: will today's pending work fit in what is left of the day? */
+export interface PlannerToday {
+  date: string;
+  day_start_minute: number;
+  day_end_minute: number;
+  minutes_left: number;
+  planned_minutes: number;
+  /** Planned minutes x how long the user's tasks usually take. */
+  adjusted_minutes: number;
+  unestimated_count: number;
+  fits: boolean;
+  overflow_minutes: number;
+  suggestions: PlannerSuggestion[];
+  fits_after_suggestions: boolean;
+  factors: {
+    overall: EstimationFactor;
+    by_category: CategoryEstimationFactor[];
+  };
 }

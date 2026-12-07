@@ -14,6 +14,7 @@ import {
   TaskUpdatePayload,
   GoalUpdatePayload,
   HistoryPeriod,
+  PlannerToday,
 } from '../types';
 
 const api = axios.create({
@@ -58,7 +59,14 @@ export const authService = {
 
 export const userService = {
   getProfile: () => api.get<User>('/users/me'),
-  updateProfile: (data: { name?: string; email?: string; password?: string; current_password?: string }) =>
+  updateProfile: (data: {
+    name?: string;
+    email?: string;
+    password?: string;
+    current_password?: string;
+    day_start_minute?: number;
+    day_end_minute?: number;
+  }) =>
     api.put<User>('/users/me', data),
 };
 
@@ -98,6 +106,16 @@ export const taskService = {
     api.post<Task>(`/tasks/${id}/complete`, null, { params: date ? { date } : undefined }),
   uncomplete: (id: number, date?: string) =>
     api.post<Task>(`/tasks/${id}/uncomplete`, null, { params: date ? { date } : undefined }),
+  /** Minutes a completed task really took (null clears). For a repeating task, pass the day. */
+  setActualTime: (id: number, minutes: number | null, date?: string) =>
+    api.put<TaskOccurrence>(`/tasks/${id}/actual-time`, { actual_minutes: minutes, date: date ?? null }),
+};
+
+export const plannerService = {
+  today: () => api.get<PlannerToday>('/planner/today'),
+  /** Move pending one-off tasks to another day, all or nothing. */
+  move: (taskIds: number[], toDate: string) =>
+    api.post<Task[]>('/planner/move', { task_ids: taskIds, to_date: toDate }),
 };
 
 export const dashboardService = {

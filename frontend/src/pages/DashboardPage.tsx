@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { analyticsService, dashboardService, taskService } from '../services/api';
-import { DailyMetric, DashboardData, Priority, TaskOccurrence, TaskStatus } from '../types';
+import { analyticsService, dashboardService, plannerService, taskService } from '../services/api';
+import { DailyMetric, DashboardData, PlannerToday, Priority, TaskOccurrence, TaskStatus } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/common/Button';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { TaskRow } from '../components/tasks/TaskRow';
+import { ActualTimePrompt } from '../components/tasks/ActualTimePrompt';
 import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import { DayArc } from '../components/today/DayArc';
 import { HabitGrid } from '../components/today/HabitGrid';
+import { PlanSummary } from '../components/today/PlanSummary';
 import { formatLongDate, toLocalISODate } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { completionDate, occurrenceKey } from '../utils/recurrence';
@@ -34,10 +37,13 @@ const ErrorBanner: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
+const rowId = (t: TaskOccurrence) => `today-task-${occurrenceKey(t)}`;
+
 const ghostLink =
   'inline-flex items-center h-10 px-4 -mx-4 rounded-control text-day-sm font-medium text-day-ink hover:bg-day-raised transition-colors';
 
 export const DashboardPage: React.FC = () => {
+  const { user } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +64,30 @@ export const DashboardPage: React.FC = () => {
 
   // "More options" modal
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Planner: will today fit? Kept on screen while it refreshes.
+  const [planner, setPlanner] = useState<PlannerToday | null>(null);
+  const [plannerError, setPlannerError] = useState<string | null>(null);
+  // "How long did it take?" under the task just ticked (occurrenceKey).
+  const [promptKey, setPromptKey] = useState<string | null>(null);
+  // "Add estimates": the task being edited.
+  const [editTask, setEditTask] = useState<TaskOccurrence | null>(null);
+
+  const fetchPlanner = async () => {
+    try {
+      const res = await plannerService.today();
+      setPlanner(res.data);
+      setPlannerError(null);
+    } catch (err: unknown) {
+      setPlannerError(getErrorMessage(err, 'Couldn’t check whether today fits.'));
+    }
+  };
+
+  /** Today's tasks and the plan both change with any task edit. */
+  const refreshToday = () => {
+    fetchDashboard(true);
+    fetchPlanner();
+  };
 
   const fetchDashboard = async (quiet = false) => {
     try {
@@ -96,6 +126,7 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     fetchDashboard();
     fetchMetrics();
+    fetchPlanner();
   }, []);
 
   // Order comes from the server data, so a ticked row stays put while its checkbox fills.
@@ -117,11 +148,13 @@ export const DashboardPage: React.FC = () => {
     try {
       if (next === 'pending') {
         await taskService.uncomplete(task.id, completionDate(task));
+        setPromptKey((k) => (k === key ? null : k));
       } else {
         await taskService.complete(task.id, completionDate(task));
+        setPromptKey(key);
       }
       setActionError(null);
-      fetchDashboard(true);
+      refreshToday();
     } catch (err: unknown) {
       setStatusOverrides((prev) => {
         const rest = { ...prev };
@@ -146,7 +179,7 @@ export const DashboardPage: React.FC = () => {
         category: 'general',
       });
       setQuickTitle('');
-      fetchDashboard(true);
+      refreshToday();
     } catch (err: unknown) {
       setQuickError(getErrorMessage(err, 'Failed to add task.'));
     } finally {
@@ -156,7 +189,16 @@ export const DashboardPage: React.FC = () => {
 
   const handleCreated = () => {
     setQuickTitle('');
-    fetchDashboard(true);
+    refreshToday();
+  };
+
+  /** Scroll to the first pending task without an estimate and open it for editing. */
+  const handleAddEstimates = () => {
+    const task = tasks.find((t) => t.status === 'pending' && !t.duration);
+    if (!task) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(rowId(task))?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    setEditTask(task);
   };
 
   const header = (
@@ -203,7 +245,24 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-8">
         {/* Day arc */}
         <section aria-label="Your day" className="xl:col-start-1 xl:row-start-1">
-          <DayArc done={doneCount} total={plannedCount} />
+          <DayArc
+            done={doneCount}
+            total={plannedCount}
+            dayStartMinute={planner?.day_start_minute ?? user?.day_start_minute}
+            dayEndMinute={planner?.day_end_minute ?? user?.day_end_minute}
+            plan={
+              planner
+                ? {
+                    adjustedMinutes: planner.adjusted_minutes,
+                    minutesLeft: planner.minutes_left,
+                    fits: planner.fits,
+                    overflowMinutes: planner.overflow_minutes,
+                  }
+                : undefined
+            }
+          />
+          {planner && <PlanSummary plan={planner} onMoved={refreshToday} onAddEstimates={handleAddEstimates} />}
+          {plannerError && !planner && <p className="mt-3 text-day-sm text-day-muted">{plannerError}</p>}
         </section>
 
         {/* Today's tasks */}
@@ -257,9 +316,23 @@ export const DashboardPage: React.FC = () => {
               </div>
             ) : (
               <ul className="divide-y divide-day-line">
-                {tasks.map((task) => (
-                  <TaskRow key={occurrenceKey(task)} task={task} onToggle={handleToggleTask} />
-                ))}
+                {tasks.map((task) => {
+                  const key = occurrenceKey(task);
+                  return (
+                    <React.Fragment key={key}>
+                      <TaskRow id={rowId(task)} task={task} onToggle={handleToggleTask} />
+                      {promptKey === key && task.status === 'completed' && (
+                        <ActualTimePrompt
+                          task={task}
+                          onClose={(saved) => {
+                            setPromptKey(null);
+                            if (saved !== null) refreshToday();
+                          }}
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -332,6 +405,14 @@ export const DashboardPage: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSaved={handleCreated}
         initial={{ title: quickTitle, priority: quickPriority, date: toLocalISODate(new Date()) }}
+      />
+
+      {/* "Add estimates": edit the first task without one */}
+      <TaskFormModal
+        isOpen={editTask !== null}
+        onClose={() => setEditTask(null)}
+        onSaved={refreshToday}
+        task={editTask}
       />
     </div>
   );

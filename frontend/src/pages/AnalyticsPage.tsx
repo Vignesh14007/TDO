@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { analyticsService } from '../services/api';
-import { AnalyticsData } from '../types';
+import { analyticsService, plannerService } from '../services/api';
+import { AnalyticsData, PlannerToday } from '../types';
 import { Button } from '../components/common/Button';
 import { SegmentedControl, SegmentOption } from '../components/common/SegmentedControl';
 import { DailyChart } from '../components/insights/DailyChart';
 import { BreakdownItem, BreakdownList } from '../components/insights/Breakdown';
 import { getErrorMessage } from '../utils/errors';
+import { formatFactor } from '../utils/duration';
 
 type Range = '7' | '14' | '30' | '90';
 
@@ -20,6 +21,8 @@ const PRIORITY_ORDER = ['high', 'medium', 'low'];
 const CATEGORY_LIMIT = 6;
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+const MIN_ESTIMATE_SAMPLES = 5;
 
 /** Numbers in the sentence use tabular figures. */
 const Num: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -36,6 +39,48 @@ const Panel: React.FC<{ title: string; children: React.ReactNode; className?: st
     {children}
   </section>
 );
+
+/** How the user's real times compare with their estimates (from the planner's factors). */
+const EstimateAccuracy: React.FC<{ factors: PlannerToday['factors'] | null; error: string | null }> = ({
+  factors,
+  error,
+}) => {
+  if (!factors) {
+    return error ? <p className="text-day-sm text-day-muted">{error}</p> : null;
+  }
+  const { factor, samples } = factors.overall;
+  if (samples < MIN_ESTIMATE_SAMPLES) {
+    return (
+      <p className="text-day-md text-day-ink max-w-[70ch]">
+        Record how long tasks take (after ticking them) and TDO will learn your estimates.{' '}
+        <span className="text-day-muted">
+          <Num>{samples}</Num> of <Num>{MIN_ESTIMATE_SAMPLES}</Num> needed.
+        </span>
+      </p>
+    );
+  }
+  const categories = factors.by_category
+    .filter((c) => c.samples >= MIN_ESTIMATE_SAMPLES)
+    .sort((a, b) => b.factor - a.factor);
+  return (
+    <div className="space-y-4">
+      <p className="text-day-md text-day-ink max-w-[70ch]">
+        Overall, tasks take you <Num>{formatFactor(factor)}</Num> your estimate (<Num>{samples}</Num>{' '}
+        {plural(samples, 'task')}).
+      </p>
+      {categories.length > 0 && (
+        <ul className="space-y-1.5">
+          {categories.map((c) => (
+            <li key={c.category} className={`text-day-sm ${c.factor < 1 ? 'text-day-muted' : 'text-day-ink'}`}>
+              {c.category.charAt(0).toUpperCase() + c.category.slice(1)}: <Num>{formatFactor(c.factor)}</Num> (
+              <Num>{c.samples}</Num> {plural(c.samples, 'task')})
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 /** Raised blocks in the shape of the final layout. */
 const Skeleton: React.FC = () => (
@@ -60,6 +105,15 @@ export const AnalyticsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const requestId = useRef(0);
+  const [factors, setFactors] = useState<PlannerToday['factors'] | null>(null);
+  const [factorsError, setFactorsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    plannerService
+      .today()
+      .then((res) => setFactors(res.data.factors))
+      .catch((err: unknown) => setFactorsError(getErrorMessage(err, 'Failed to load estimate accuracy.')));
+  }, []);
 
   const days = Number(range);
 
@@ -185,6 +239,10 @@ export const AnalyticsPage: React.FC = () => {
             Current streak <Num>{current}</Num> {plural(current, 'day')}. Best <Num>{best}</Num> {plural(best, 'day')}.
           </p>
         </div>
+
+        <Panel title="Estimate accuracy">
+          <EstimateAccuracy factors={factors} error={factorsError} />
+        </Panel>
 
         <Panel title="Done and to do, by day">
           <DailyChart metrics={data.daily_metrics} days={days} />
