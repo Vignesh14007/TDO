@@ -76,10 +76,24 @@ class TaskOut(TaskBase):
     user_id: int
     status: str
     completed_at: Optional[datetime] = None
+    # Actual minutes spent. On an occurrence of a recurring task it is that day's.
+    actual_minutes: Optional[int] = None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TaskActualTimeIn(BaseModel):
+    """Body of PUT /tasks/{id}/actual-time. actual_minutes: null clears it.
+
+    date picks the occurrence of a recurring task; ignored for one-off tasks.
+    """
+
+    actual_minutes: Optional[int] = Field(..., ge=1, le=1440)
+    occurrence_date: Optional[date] = Field(None, alias="date")
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class TaskOccurrenceOut(TaskOut):

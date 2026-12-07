@@ -102,6 +102,7 @@ def expand_tasks(
                         "occurrence_date": d,
                         "status": "completed" if completion else "pending",
                         "completed_at": completion.completed_at if completion else None,
+                        "actual_minutes": completion.actual_minutes if completion else None,
                     }
                 )
             )

@@ -19,6 +19,8 @@ class Task(Base):
     duration = Column(Integer, nullable=True)  # estimated duration in minutes
     status = Column(String(20), default="pending", nullable=False, index=True)  # pending, completed, cancelled
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # Actual time spent, one-off tasks only (recurring occurrences keep it on TaskCompletion).
+    actual_minutes = Column(Integer, nullable=True)
     # Recurrence: the rule is stored once; occurrence dates are computed on read.
     # For recurring tasks task_date is the series start date.
     recurrence = Column(String(10), default="none", server_default="none", nullable=False)  # none, daily, weekly

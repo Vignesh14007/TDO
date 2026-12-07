@@ -17,5 +17,6 @@ class TaskCompletion(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     occurrence_date = Column(Date, nullable=False)
     completed_at = Column(DateTime(timezone=True), nullable=False)
+    actual_minutes = Column(Integer, nullable=True)  # actual time spent on this occurrence
 
     task = relationship("Task", back_populates="completions")

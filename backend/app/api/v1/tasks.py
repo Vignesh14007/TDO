@@ -10,7 +10,14 @@ from app.models.user import User
 from app.models.goal import Goal
 from app.models.task import Task
 from app.models.task_completion import TaskCompletion
-from app.schemas.task import TaskCreate, TaskUpdate, TaskOut, TaskOccurrenceOut, TaskSeriesOut
+from app.schemas.task import (
+    TaskActualTimeIn,
+    TaskCreate,
+    TaskOccurrenceOut,
+    TaskOut,
+    TaskSeriesOut,
+    TaskUpdate,
+)
 from app.services.occurrences import MAX_RANGE_DAYS, clamp_range, expand_tasks
 from app.services.recurrence import next_occurrence, occurs_on
 
@@ -272,6 +279,7 @@ def update_task(
             task.completed_at = datetime.now(timezone.utc)
         elif data["status"] in ("pending", "cancelled"):
             task.completed_at = None
+            task.actual_minutes = None
 
     # A changed rule must not leave completions on dates that no longer occur.
     # A task that no longer repeats keeps none: its own status is the record.
@@ -400,7 +408,67 @@ def uncomplete_task(
 
     task.status = "pending"
     task.completed_at = None
+    task.actual_minutes = None
     db.add(task)
     db.commit()
     db.refresh(task)
     return task
+
+
+@router.put("/{task_id}/actual-time", response_model=TaskOccurrenceOut)
+def set_actual_time(
+    task_id: int,
+    body: TaskActualTimeIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Record (or clear, with null) how many minutes a completed task really took.
+
+    One-off task: the task must be completed; date is ignored.
+    Recurring task: date is required and that day must be completed; the time is
+    stored on that day's completion.
+    """
+    task = _get_owned_task(db, task_id, current_user)
+
+    if task.recurrence != "none":
+        if body.occurrence_date is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="date is required for recurring tasks",
+            )
+        completion = (
+            db.query(TaskCompletion)
+            .filter(TaskCompletion.task_id == task.id, TaskCompletion.occurrence_date == body.occurrence_date)
+            .first()
+        )
+        if not completion:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Complete this day before recording time.",
+            )
+        completion.actual_minutes = body.actual_minutes
+        db.commit()
+        db.refresh(task)
+        db.refresh(completion)
+        return TaskOccurrenceOut(
+            **{
+                **TaskOut.model_validate(task).model_dump(),
+                "status": "completed",
+                "completed_at": completion.completed_at,
+                "actual_minutes": completion.actual_minutes,
+            },
+            occurrence_date=completion.occurrence_date,
+            is_recurring=True,
+        )
+
+    if task.status != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Complete the task before recording time.",
+        )
+    task.actual_minutes = body.actual_minutes
+    db.commit()
+    db.refresh(task)
+    return TaskOccurrenceOut(
+        **TaskOut.model_validate(task).model_dump(), occurrence_date=task.task_date, is_recurring=False
+    )
