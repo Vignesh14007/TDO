@@ -179,11 +179,36 @@ test.describe('Errors and resilience', () => {
     await page.goto('/#tasks');
     const box = page.getByRole('checkbox', { name: 'Rapid tasks tick' });
     await expect(box).toBeVisible();
+    await expect(page.getByText('Loading tasks…')).toHaveCount(0);
+
+    // Network jitter: without ordering, later clicks would land before earlier ones.
+    let n = 0;
+    await page.route(`${API_URL}/tasks/${t.id}/*complete*`, async (r) => {
+      const delay = [400, 10, 150][n++ % 3];
+      await new Promise((res) => setTimeout(res, delay));
+      await r.continue();
+    });
+
+    // Wait on the network, not the UI: the 3 toggle responses, then the list refetch after them.
+    const toggles: string[] = [];
+    let listRefetched!: () => void;
+    const refetched = new Promise<void>((resolve) => (listRefetched = resolve));
+    page.on('response', (r) => {
+      const path = new URL(r.url()).pathname;
+      const toggle = path.match(new RegExp(`/tasks/${t.id}/(complete|uncomplete)$`));
+      if (toggle && r.request().method() === 'POST') {
+        toggles.push(`${toggle[1]} ${r.status()}`);
+      } else if (toggles.length === 3 && r.request().method() === 'GET' && path.endsWith('/tasks')) {
+        listRefetched();
+      }
+    });
+
     for (let i = 0; i < 3; i++) await box.click({ delay: 0 });
-    await page.waitForLoadState('networkidle');
-    const server = (await account.get(`/tasks/${t.id}`)).status;
-    const ui = await box.getAttribute('aria-checked');
+    await refetched;
+    // Sent and applied in click order.
+    expect(toggles).toEqual(['complete 200', 'uncomplete 200', 'complete 200']);
     // 3 clicks = ticked; UI and server must agree
-    expect({ server, ui }).toEqual({ server: 'completed', ui: 'true' });
+    expect((await account.get(`/tasks/${t.id}`)).status).toBe('completed');
+    await expect(box).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -460,3 +460,23 @@ def test_duplicate_rules(client, user_a):
     assert parse(client, user_a, "DBMS assignment thursday").json()["drafts"][0]["possible_duplicate"] is False
     make(title="Stretch", task_date="2026-12-01", recurrence="daily")
     assert parse(client, user_a, "stretch daily").json()["drafts"][0]["possible_duplicate"] is True
+
+
+def test_llm_leaving_out_a_symbol_only_part_still_warns(client, user_a, monkeypatch):
+    """The AI reads "laundry" and silently drops "???": the warning must still be there."""
+    use_gemini(monkeypatch, lambda r: gemini_reply([{"title": "Laundry", "task_date": "2026-12-09"}]))
+    res = parse(client, user_a, "???, laundry")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["source"] == "llm"
+    assert [d["title"] for d in body["drafts"]] == ["Laundry"]
+    assert body["warnings"] == ["Couldn’t read “???”. Add it by hand."]
+
+
+def test_llm_returning_the_symbol_only_part_warns_once(client, user_a, monkeypatch):
+    use_gemini(
+        monkeypatch,
+        lambda r: gemini_reply([{"title": "", "_source_text": "???"}, {"title": "Laundry", "task_date": "2026-12-09"}]),
+    )
+    body = parse(client, user_a, "???, laundry").json()
+    assert body["warnings"] == ["Couldn’t read “???”. Add it by hand."]

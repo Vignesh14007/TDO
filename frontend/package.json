@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "e2e": "playwright test -c e2e",
+    "e2e:live-ai": "E2E_LIVE_AI=1 playwright test -c e2e",
     "e2e:backend": "cd ../backend && RATE_LIMIT_ENABLED=false uvicorn app.main:app --port 8000"
   },
   "dependencies": {

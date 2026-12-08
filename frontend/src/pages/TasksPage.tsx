@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { taskService } from '../services/api';
 import { Task, TaskOccurrence, TaskSeries } from '../types';
@@ -126,7 +126,11 @@ export const TasksPage: React.FC = () => {
   // Delete (a repeating task asks first, then removes its series)
   const { requestDelete, dialog: deleteDialog } = useDeleteTask(() => fetchTasks(), setError);
 
+  // Only the newest list request may update the page: an older one landing later would
+  // overwrite newer state (e.g. a tick made while it was in flight).
+  const fetchSeq = useRef(0);
   const fetchTasks = async () => {
+    const seq = ++fetchSeq.current;
     try {
       setLoading(true);
       // Status is filtered here, not on the server: it doesn't apply to the Repeating group.
@@ -136,6 +140,7 @@ export const TasksPage: React.FC = () => {
         category: categoryFilter || undefined,
       };
       const [res, seriesRes] = await Promise.all([taskService.list(filters), taskService.series(filters)]);
+      if (seq !== fetchSeq.current) return;
       setTasks(res.data);
       setSeries(seriesRes.data);
       setKnownCategories((prev) => {
@@ -145,10 +150,13 @@ export const TasksPage: React.FC = () => {
       });
       setError(null);
     } catch (err: unknown) {
+      if (seq !== fetchSeq.current) return;
       setError(getErrorMessage(err, 'Failed to load tasks.'));
     } finally {
-      setLoading(false);
-      setHasLoaded(true);
+      if (seq === fetchSeq.current) {
+        setLoading(false);
+        setHasLoaded(true);
+      }
     }
   };
 
@@ -182,17 +190,30 @@ export const TasksPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  // Per occurrence: the latest queued toggle. Rapid clicks flip the row at once and reach the
+  // server in click order; the list is refetched once the last of them has landed.
+  const toggleQueue = useRef<Record<string, Promise<unknown>>>({});
+
   const handleToggleTask = async (task: TaskOccurrence) => {
+    const key = occurrenceKey(task);
+    const next = task.status === 'completed' ? 'pending' : 'completed';
+    setTasks((prev) => prev.map((t) => (occurrenceKey(t) === key ? { ...t, status: next } : t)));
+    const send = () =>
+      next === 'pending'
+        ? taskService.uncomplete(task.id, completionDate(task))
+        : taskService.complete(task.id, completionDate(task));
+    const request = (toggleQueue.current[key] ?? Promise.resolve()).catch(() => undefined).then(send);
+    toggleQueue.current[key] = request;
     try {
-      if (task.status === 'completed') {
-        await taskService.uncomplete(task.id, completionDate(task));
-      } else {
-        await taskService.complete(task.id, completionDate(task));
-      }
-      fetchTasks();
+      await request;
+      if (toggleQueue.current[key] !== request) return; // a later click is still on its way
+      delete toggleQueue.current[key];
+      setError(null);
     } catch (err: unknown) {
+      if (toggleQueue.current[key] === request) delete toggleQueue.current[key];
       setError(getErrorMessage(err, 'Failed to update task.'));
     }
+    fetchTasks();
   };
 
   return (

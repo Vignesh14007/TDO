@@ -86,9 +86,12 @@ test.describe('Shell', () => {
     await page.keyboard.press('Escape');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(trigger).toBeFocused();
-    // Tapping outside closes it
+    // Tapping outside closes it. The page under the open menu is covered by its backdrop
+    // (and inert), so tap where the heading is, as a finger would, rather than click the heading.
+    const heading = (await page.getByRole('heading', { level: 1, name: 'Today' }).boundingBox())!;
     await trigger.click();
-    await page.getByRole('heading', { level: 1, name: 'Today' }).click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.touchscreen.tap(heading.x + heading.width / 2, heading.y + heading.height / 2);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 

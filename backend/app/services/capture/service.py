@@ -50,11 +50,15 @@ def missing_parts(text: str, titles: List[str], today: date) -> List[str]:
     """Parts of the note (split like the offline parser) that no returned title shares a word with.
 
     Catches a model that silently leaves a task out. Titles of drafts that were dropped as
-    invalid count as covered: those already have their own warning.
+    invalid count as covered: those already have their own warning. A part with no letter or
+    digit ("???") can't be covered by any title, so it is always reported.
     """
     covered = set().union(*(_words(t) for t in titles)) if titles else set()
     missing = []
     for item in FallbackProvider().parse(text, today):
+        if not item["title"]:
+            missing.append(item["_source_text"])
+            continue
         words = _words(item["title"])
         if words and not words & covered:
             missing.append(item["_source_text"])
@@ -218,7 +222,9 @@ def parse_text(
             drafts, warnings = build_drafts(raw, today)
             # Never lose a task silently: name any part of the note the model left out.
             titles = [i["title"] for i in raw if isinstance(i, dict) and isinstance(i.get("title"), str)]
-            warnings[:0] = [unreadable(part) for part in missing_parts(text, titles, today)]
+            missing = [unreadable(part) for part in missing_parts(text, titles, today)]
+            # The model may have returned the part itself (with no title): warn once.
+            warnings[:0] = [w for w in dict.fromkeys(missing) if w not in warnings]
             return CaptureResult(drafts=drafts, warnings=warnings, source="llm")
         except ProviderError as exc:
             reason, status, detail = exc.reason, exc.status_code, exc.detail

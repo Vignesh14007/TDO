@@ -60,6 +60,18 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, placement }) => 
     };
   }, [open]);
 
+  // Mobile: while the menu is open, the page under it is inert (like behind a modal), so none of
+  // its buttons is a reachable target under the panel. Desktop (the rail) is unchanged.
+  useEffect(() => {
+    if (!open || placement !== 'topbar' || !window.matchMedia('(max-width: 767px)').matches) return;
+    const main = document.getElementById('main-content');
+    if (!main) return;
+    main.inert = true;
+    return () => {
+      main.inert = false;
+    };
+  }, [open, placement]);
+
   const go = (route: string) => {
     setOpen(false);
     onNavigate(route);
@@ -99,6 +111,13 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, placement }) => 
           </>
         )}
       </button>
+
+      {open && placement === 'topbar' && (
+        // Mobile: a transparent full-screen layer under the panel, so nothing beneath the open
+        // menu is a reachable target; tapping it (or the avatar under it) closes the menu.
+        // Inside rootRef, so the outside-pointerdown handler leaves it to this onClick.
+        <div aria-hidden="true" className="md:hidden fixed inset-0 z-40" onClick={() => setOpen(false)} />
+      )}
 
       {open && (
         <div

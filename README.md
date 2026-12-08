@@ -189,6 +189,12 @@ npm run dev           # second terminal
 npm run e2e           # third terminal
 ```
 
+The check that natural capture really uses Gemini (not the offline parser) is skipped by default, because it fails whenever Gemini is overloaded or unreachable. To include it, set `E2E_LIVE_AI=1` (the backend needs a working `GEMINI_API_KEY`):
+
+```bash
+npm run e2e:live-ai   # = E2E_LIVE_AI=1 playwright test -c e2e
+```
+
 The rate limit itself is tested in `backend/tests/test_rate_limit.py`.
 
 > Never commit `.env` files, database passwords, or secret keys.
