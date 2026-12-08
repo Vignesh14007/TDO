@@ -62,6 +62,10 @@ export const DashboardPage: React.FC = () => {
   const quickInputRef = useRef<HTMLInputElement>(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickPriority, setQuickPriority] = useState<Priority>('medium');
+  // The priority control is for the NEXT task, so it shows only while one is being written:
+  // the input has text, or focus is in the quick-add row (so Tab can reach the control).
+  const [quickFocused, setQuickFocused] = useState(false);
+  const showQuickPriority = quickFocused || quickTitle.trim() !== '';
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickSubmitting, setQuickSubmitting] = useState(false);
 
@@ -302,7 +306,14 @@ export const DashboardPage: React.FC = () => {
                 />
               </div>
             ) : (
-            <form onSubmit={handleQuickAdd} className="p-3 sm:p-4 border-b border-day-line">
+            <form
+              onSubmit={handleQuickAdd}
+              onFocus={() => setQuickFocused(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setQuickFocused(false);
+              }}
+              className="p-3 sm:p-4 border-b border-day-line"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <label htmlFor="today-quick-add" className="sr-only">
                   Add a task for today
@@ -318,14 +329,24 @@ export const DashboardPage: React.FC = () => {
                   aria-invalid={quickError ? true : undefined}
                   className="w-full sm:flex-1 min-w-0 h-10 px-3 text-day-sm bg-day-surface text-day-ink border border-day-line rounded-control placeholder:text-day-muted focus:outline-none focus:ring-2 focus:ring-day-focus focus:ring-offset-2 focus:ring-offset-day-surface"
                 />
-                <div className="flex items-center gap-2">
-                  <SegmentedControl
-                    label="Priority"
-                    options={PRIORITY_OPTIONS}
-                    value={quickPriority}
-                    onChange={setQuickPriority}
-                    className="flex-1 sm:flex-none"
-                  />
+                {/* No focus change on mousedown in this row: focusing a button here would show or
+                    hide the priority control and move the buttons before the click lands.
+                    Keyboard focus is unaffected. */}
+                <div className="flex items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
+                  {showQuickPriority && (
+                    <div className="flex flex-1 sm:flex-none items-center gap-2">
+                      <span aria-hidden="true" className="text-day-sm text-day-muted">
+                        Priority
+                      </span>
+                      <SegmentedControl
+                        label="Priority"
+                        options={PRIORITY_OPTIONS}
+                        value={quickPriority}
+                        onChange={setQuickPriority}
+                        className="flex-1 sm:flex-none"
+                      />
+                    </div>
+                  )}
                   <Button type="button" variant="ghost" onClick={() => setIsModalOpen(true)} className="shrink-0">
                     More options
                   </Button>

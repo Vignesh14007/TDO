@@ -183,7 +183,7 @@ export const HistoryPage: React.FC = () => {
           <Button
             variant={period === 'custom' ? 'primary' : 'secondary'}
             aria-pressed={period === 'custom'}
-            aria-controls="history-custom-range"
+            aria-controls={period === 'custom' ? 'history-custom-range' : undefined}
             onClick={() => setPeriod(period === 'custom' ? 'this_month' : 'custom')}
           >
             Custom range

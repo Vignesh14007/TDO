@@ -528,7 +528,6 @@ export const GoalsPage: React.FC = () => {
             value={formTitle}
             onChange={(e) => setFormTitle(e.target.value)}
             required
-            autoFocus
           />
 
           <div>

@@ -15,6 +15,16 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
+  // Remember the opener during the render where isOpen turns true: before any child mounts and
+  // moves focus (an effect would run too late and save the first field instead of the opener).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  if (isOpen && !wasOpenRef.current) {
+    const active = document.activeElement;
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+  }
+  wasOpenRef.current = isOpen;
+
   // Keep the latest onClose without re-running the open/close effect,
   // so an inline onClose from the parent doesn't steal focus on every render.
   const onCloseRef = useRef(onClose);
@@ -25,7 +35,6 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
   useEffect(() => {
     if (!isOpen) return;
 
-    const previouslyFocused = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
 
     // Move focus into the modal: first field or control in the body, else the dialog itself.
@@ -67,7 +76,9 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus?.();
+      // Back to the opener, unless it has left the page (e.g. a row that was deleted).
+      const opener = openerRef.current;
+      if (opener?.isConnected) opener.focus();
     };
   }, [isOpen]);
 

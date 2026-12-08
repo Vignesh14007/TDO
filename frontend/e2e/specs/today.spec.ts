@@ -12,11 +12,12 @@ const browserMinute = (page: Page) =>
   });
 
 async function quickAdd(page: Page, title: string, priority?: 'Low' | 'Medium' | 'High') {
+  // The priority control appears once a task is being written (UX-01), so type first.
+  const input = page.getByLabel('Add a task for today');
+  await input.fill(title);
   if (priority) {
     await page.getByRole('radiogroup', { name: 'Priority' }).getByRole('radio', { name: priority }).click();
   }
-  const input = page.getByLabel('Add a task for today');
-  await input.fill(title);
   await input.press('Enter');
   await expect(page.getByRole('checkbox', { name: title })).toBeVisible();
   await expect(input).toHaveValue('');
@@ -140,6 +141,59 @@ test.describe('Today', () => {
     const vw = page.viewportSize()!.width;
     expect(tb!.x).toBeGreaterThanOrEqual(0);
     expect(tb!.x + tb!.width).toBeLessThanOrEqual(vw);
+  });
+
+  test('habit grid has exactly 12 week columns ending with today (UX-02)', async ({ app: page, account }) => {
+    const cells = page.getByRole('group', { name: 'Tasks done per day' }).getByRole('img');
+    await expect(cells.last()).toHaveAccessibleName(new RegExp(`^${shortDate(account.today())}:`));
+    const boxes = await cells.evaluateAll((els) =>
+      els.map((e) => ({ x: Math.round(e.getBoundingClientRect().x), y: Math.round(e.getBoundingClientRect().y), name: e.getAttribute('aria-label')! })),
+    );
+    const cols = [...new Set(boxes.map((b) => b.x))].sort((a, b) => a - b);
+    const rows = [...new Set(boxes.map((b) => b.y))].sort((a, b) => a - b);
+    expect(cols).toHaveLength(12);
+    expect(rows).toHaveLength(7);
+
+    // Mon–Sun columns: the first cell is the Monday 11 weeks before this week's Monday,
+    // every cell is one day after the previous, and the last is today (no future days).
+    const today = new Date(`${account.today()}T00:00:00Z`);
+    const weekday = (today.getUTCDay() + 6) % 7; // Mon = 0
+    const first = new Date(today.getTime() - (weekday + 77) * 86_400_000);
+    expect(boxes).toHaveLength(77 + weekday + 1);
+    boxes.forEach((b, i) => {
+      const iso = new Date(first.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      expect(b.name, `cell ${i}`).toMatch(new RegExp(`^${shortDate(iso)}: \\d+ tasks? done$`));
+      expect(b.x, `cell ${i} column`).toBe(cols[Math.floor(i / 7)]);
+      expect(b.y, `cell ${i} row`).toBe(rows[i % 7]);
+    });
+    expect(boxes.at(-1)!.x).toBe(cols[11]);
+  });
+
+  test('quick-add priority shows only while writing a task, with a visible label (UX-01)', async ({ app: page }) => {
+    const input = page.getByLabel('Add a task for today');
+    const group = page.getByRole('radiogroup', { name: 'Priority' });
+    await expect(group).toHaveCount(0);
+
+    await input.focus();
+    await expect(group).toBeVisible();
+    const label = page.locator('form').getByText('Priority', { exact: true });
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS('font-size', '14px');
+
+    // Keyboard: Tab reaches the control, arrows change it, focus stays in the row.
+    await page.keyboard.press('Tab');
+    await expect(group.getByRole('radio', { name: 'Medium' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(group.getByRole('radio', { name: 'High' })).toBeFocused();
+    await expect(group.getByRole('radio', { name: 'High' })).toHaveAttribute('aria-checked', 'true');
+
+    // Leaving the empty row hides it; text keeps it shown after blur.
+    await page.getByRole('heading', { level: 1, name: 'Today' }).click();
+    await expect(group).toHaveCount(0);
+    await input.fill('Write report');
+    await page.getByRole('heading', { level: 1, name: 'Today' }).click();
+    await expect(group).toBeVisible();
+    await expect(group.getByRole('radio', { name: 'High' })).toHaveAttribute('aria-checked', 'true');
   });
 
   test('the day arc uses the Profile day window and shows a plausible time left', async ({ app: page, account }) => {

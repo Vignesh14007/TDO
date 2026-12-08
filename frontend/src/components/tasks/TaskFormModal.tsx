@@ -232,7 +232,6 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           required
-          autoFocus
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

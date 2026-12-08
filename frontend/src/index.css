@@ -21,7 +21,7 @@
   --day-l-muted: 94 103 120;     /* #5E6778 */
   --day-l-sun: 232 163 23;       /* #E8A317 */
   --day-l-sun-soft: 251 239 211; /* #FBEFD3 */
-  --day-l-danger: 194 65 59;     /* #C2413B */
+  --day-l-danger: 173 58 52;     /* #AD3A34: ≥4.5:1 as text on ground, surface, raised and danger/10 tints */
   /* Deeper sun for the focus ring: sun itself is 1.9:1 on ground, this is 3.5:1 */
   --day-l-focus: 168 116 11;     /* #A8740B */
 
@@ -34,7 +34,7 @@
   --day-d-muted: 152 162 179;    /* #98A2B3 */
   --day-d-sun: 242 181 58;       /* #F2B53A */
   --day-d-sun-soft: 106 84 32;   /* #6A5420: ink on it 5.9:1; 1.9:1 vs raised so habit cells read apart */
-  --day-d-danger: 224 106 99;    /* #E06A63 */
+  --day-d-danger: 232 135 127;   /* #E8877F: ≥4.5:1 as text on ground, surface, raised and danger/10 tints */
   --day-d-focus: 242 181 58;     /* = sun, 9.5:1 on ground */
 
   /* Active tokens: light */

@@ -67,14 +67,13 @@ const TabLink: React.FC<{ item: NavItem; active: boolean }> = ({ item, active })
 
 export const AppShell: React.FC<AppShellProps> = ({ activeRoute, onNavigate, children }) => {
   const mainRef = useRef<HTMLElement>(null);
-  const isFirstRender = useRef(true);
+  const prevRoute = useRef(activeRoute);
 
-  // On page change: back to the top, and move focus to the new page for screen readers.
+  // On a real page change: back to the top, and move focus to the new page for screen readers.
+  // Comparing routes (not a first-render flag) also holds when StrictMode runs the effect twice.
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
+    if (prevRoute.current === activeRoute) return;
+    prevRoute.current = activeRoute;
     window.scrollTo(0, 0);
     mainRef.current?.focus({ preventScroll: true });
   }, [activeRoute]);
