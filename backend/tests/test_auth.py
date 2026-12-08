@@ -42,3 +42,45 @@ def test_six_rapid_wrong_logins_last_is_429(client):
     ]
     assert codes[:5] == [401] * 5
     assert codes[5] == 429
+
+
+# OAuth2 password flow (form data) for the /docs "Authorize" button.
+
+def _form_login(client, username, password):
+    return client.post(f"{API}/auth/token", data={"username": username, "password": password})
+
+
+def test_token_form_login_returns_bearer_token(client, register_user):
+    register_user(email="form@example.com", password="password123")
+    res = _form_login(client, "Form@Example.com", "password123")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["token_type"] == "bearer"
+    me = client.get(f"{API}/users/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "form@example.com"
+
+
+def test_token_form_login_wrong_password_returns_401(client, register_user):
+    register_user(email="formbad@example.com")
+    assert _form_login(client, "formbad@example.com", "wrongpass1").status_code == 401
+
+
+def test_token_form_login_disabled_account_returns_403(client, register_user, db_session):
+    from app.models.user import User
+
+    register_user(email="off@example.com", password="password123")
+    db_session.query(User).filter(User.email == "off@example.com").update({"is_active": False})
+    db_session.commit()
+    assert _form_login(client, "off@example.com", "password123").status_code == 403
+
+
+def test_token_six_rapid_wrong_logins_last_is_429(client):
+    codes = [_form_login(client, "nobody@example.com", "wrongpass1").status_code for _ in range(6)]
+    assert codes[:5] == [401] * 5
+    assert codes[5] == 429
+
+
+def test_docs_authorize_points_at_token_endpoint(client):
+    schemes = client.get(f"{API}/openapi.json").json()["components"]["securitySchemes"]
+    assert schemes["OAuth2PasswordBearer"]["flows"]["password"]["tokenUrl"] == f"{API}/auth/token"

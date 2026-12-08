@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthPage } from './pages/AuthPage';
+import { Button } from './components/common/Button';
 import { AppShell } from './components/layout/AppShell';
 import { useHashRoute, type Route } from './components/layout/routes';
 import { DashboardPage } from './pages/DashboardPage';
@@ -32,7 +33,7 @@ const renderPage = (route: Route) => {
 };
 
 export const AppContent: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, serverUnreachable, retryAuth } = useAuth();
   const [route, navigate] = useHashRoute();
 
   if (isLoading) {
@@ -46,6 +47,18 @@ export const AppContent: React.FC = () => {
           TDO
         </span>
       </div>
+    );
+  }
+
+  if (serverUnreachable) {
+    // Signed in (token kept) but nothing to show yet: the API is down or still waking up.
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center bg-day-ground">
+        <p role="alert" className="text-day-md text-day-ink">
+          Can't reach TDO right now. It may be waking up.
+        </p>
+        <Button onClick={() => void retryAuth()}>Try again</Button>
+      </main>
     );
   }
 

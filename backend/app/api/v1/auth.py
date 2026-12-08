@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
@@ -42,12 +43,10 @@ def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db
     )
 
 
-@router.post("/login", response_model=UserAuthResponse)
-@limiter.limit("5/minute")
-def login(request: Request, login_data: UserLogin, db: Session = Depends(get_db)):
-    """Authenticate a user and return access token."""
-    user = db.query(User).filter(User.email == login_data.email.lower()).first()
-    if not user or not verify_password(login_data.password, user.hashed_password):
+def _authenticate(db: Session, email: str, password: str) -> User:
+    """The active user with these credentials; 401 if they are wrong, 403 if the account is disabled."""
+    user = db.query(User).filter(User.email == email.lower()).first()
+    if not user or not verify_password(password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
@@ -58,12 +57,31 @@ def login(request: Request, login_data: UserLogin, db: Session = Depends(get_db)
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is disabled.",
         )
+    return user
 
+
+@router.post("/login", response_model=UserAuthResponse)
+@limiter.limit("5/minute")
+def login(request: Request, login_data: UserLogin, db: Session = Depends(get_db)):
+    """Authenticate a user and return access token."""
+    user = _authenticate(db, login_data.email, login_data.password)
     access_token = create_access_token(subject=user.id)
     return UserAuthResponse(
         user=UserOut.model_validate(user),
         token=Token(access_token=access_token, token_type="bearer"),
     )
+
+
+@router.post("/token", response_model=Token)
+@limiter.limit("5/minute")
+def login_for_access_token(
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    """OAuth2 password flow (form data, username = email), used by the /docs "Authorize" button."""
+    user = _authenticate(db, form_data.username, form_data.password)
+    return Token(access_token=create_access_token(subject=user.id), token_type="bearer")
 
 
 @router.post("/logout")

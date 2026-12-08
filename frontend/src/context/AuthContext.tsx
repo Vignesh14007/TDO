@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
 import { User } from '../types';
 import { authService, userService } from '../services/api';
 
@@ -7,6 +8,10 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** A token is stored but /users/me could not be reached and there is no cached user to show. */
+  serverUnreachable: boolean;
+  /** Re-runs the start-up session check (the "Try again" button). */
+  retryAuth: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
@@ -30,29 +35,68 @@ function readCachedUser(): User | null {
   return null;
 }
 
+/** Land on Today: after logout, so the next login (maybe another user's) doesn't open the last page,
+ *  and after login/register. Dispatching hashchange synchronously updates useHashRoute in the same render. */
+function goToToday() {
+  if (window.location.hash === '#today') return;
+  const { pathname, search } = window.location;
+  window.history.replaceState(null, '', `${pathname}${search}#today`);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Only these mean the session itself is bad; network errors, timeouts and 5xx are not. */
+function isAuthRejection(err: unknown): boolean {
+  const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+  return status === 401 || status === 403;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(readCachedUser);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('tdo_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    const initAuth = async () => {
-      const storedToken = localStorage.getItem('tdo_token');
-      if (storedToken) {
-        try {
-          const res = await userService.getProfile();
-          setUser(res.data);
-          localStorage.setItem('tdo_user', JSON.stringify(res.data));
-        } catch {
+  const [serverUnreachable, setServerUnreachable] = useState<boolean>(false);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem('tdo_token');
+    localStorage.removeItem('tdo_user');
+    setUser(null);
+    setToken(null);
+    setServerUnreachable(false);
+    goToToday();
+  }, []);
+
+  const initAuth = useCallback(async () => {
+    const storedToken = localStorage.getItem('tdo_token');
+    if (storedToken) {
+      try {
+        const res = await userService.getProfile();
+        setUser(res.data);
+        localStorage.setItem('tdo_user', JSON.stringify(res.data));
+        setServerUnreachable(false);
+      } catch (err) {
+        if (isAuthRejection(err)) {
           logout();
+        } else {
+          // Server unreachable (e.g. a cold start): stay signed in. With a cached user the pages
+          // show their own "Cannot reach the server" + Retry; without one, App shows a full-page retry.
+          setServerUnreachable(readCachedUser() === null);
         }
       }
-      setIsLoading(false);
-    };
+    }
+    setIsLoading(false);
+  }, [logout]);
 
+  const retryAuth = useCallback(async () => {
+    setIsLoading(true);
+    await initAuth();
+  }, [initAuth]);
+
+  useEffect(() => {
     const handleAuthReset = () => {
       setUser(null);
       setToken(null);
+      setServerUnreachable(false);
     };
 
     window.addEventListener('tdo_auth_reset', handleAuthReset);
@@ -61,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       window.removeEventListener('tdo_auth_reset', handleAuthReset);
     };
-  }, []);
+  }, [initAuth]);
 
   const login = async (email: string, password: string) => {
     const res = await authService.login({ email, password });
@@ -70,6 +114,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('tdo_user', JSON.stringify(userData));
     setToken(tokenData.access_token);
     setUser(userData);
+    setServerUnreachable(false);
+    goToToday();
   };
 
   const register = async (email: string, name: string, password: string) => {
@@ -79,13 +125,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('tdo_user', JSON.stringify(userData));
     setToken(tokenData.access_token);
     setUser(userData);
-  };
-
-  const logout = () => {
-    localStorage.removeItem('tdo_token');
-    localStorage.removeItem('tdo_user');
-    setUser(null);
-    setToken(null);
+    setServerUnreachable(false);
+    goToToday();
   };
 
   const refreshUser = async () => {
@@ -105,6 +146,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isAuthenticated: !!token && !!user,
         isLoading,
+        serverUnreachable,
+        retryAuth,
         login,
         register,
         logout,
